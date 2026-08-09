@@ -80,7 +80,7 @@ export async function runMigrations() {
           'Umut Demir', 
           'gokyuzu', 
           '1234',
-          'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3'
+          'https://drive.google.com/file/d/1o3dd7gsUOuxDP339yhzIBE6vhauxiOXZ/view?usp=sharing'
         );
       END
     `);

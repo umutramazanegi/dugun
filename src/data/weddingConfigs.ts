@@ -68,7 +68,7 @@ export const defaultWeddingConfigs: Record<string, WeddingConfig> = {
     mapNavUrl: 'https://www.google.com/maps/search/?api=1&query=Besiktas+Istanbul+Bogaz+Garden+Wedding',
     heroPhotoUrl: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop',
     bgImageUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=1600&auto=format&fit=crop', // Romantic sky background
-    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3',
+    audioUrl: 'https://drive.google.com/file/d/1o3dd7gsUOuxDP339yhzIBE6vhauxiOXZ/view?usp=sharing',
     themeStyle: 'gokyuzu',
     timeline: [
       {

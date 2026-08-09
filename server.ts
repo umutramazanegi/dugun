@@ -47,6 +47,58 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
+  // Google Drive & Audio Proxy Endpoint
+  app.get('/api/proxy-audio', async (req, res) => {
+    try {
+      const { id, url: rawUrl } = req.query;
+      let driveId = (id as string) || '';
+
+      if (!driveId && typeof rawUrl === 'string') {
+        const fileDMatch = rawUrl.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+        const idMatch = rawUrl.match(/(?:drive|docs)\.google\.com\/(?:open|uc)\?(?:.*&)?id=([a-zA-Z0-9_-]+)/);
+        const lhMatch = rawUrl.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+        if (fileDMatch) driveId = fileDMatch[1];
+        else if (idMatch) driveId = idMatch[1];
+        else if (lhMatch) driveId = lhMatch[1];
+      }
+
+      let fetchUrl = typeof rawUrl === 'string' ? rawUrl : '';
+      if (driveId) {
+        fetchUrl = `https://lh3.googleusercontent.com/d/${driveId}`;
+      }
+
+      if (!fetchUrl) {
+        return res.status(400).send('Audio URL or Drive ID required');
+      }
+
+      let response = await fetch(fetchUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        }
+      });
+
+      if (!response.ok && driveId) {
+        fetchUrl = `https://docs.google.com/uc?export=download&id=${driveId}`;
+        response = await fetch(fetchUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          }
+        });
+      }
+
+      const contentType = response.headers.get('content-type') || 'audio/mpeg';
+      res.setHeader('Content-Type', contentType.includes('html') ? 'audio/mpeg' : contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+
+      const arrayBuffer = await response.arrayBuffer();
+      res.send(Buffer.from(arrayBuffer));
+    } catch (err) {
+      console.error('Proxy audio error:', err);
+      res.status(500).send('Audio load error');
+    }
+  });
+
   // Posts (Gallery)
   app.get('/api/posts/:slug', async (req, res) => {
     try {

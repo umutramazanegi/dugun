@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music } from "lucide-react";
 import { memoryWallPosts } from "../data/mockData";
+import { extractDriveId, formatAudioUrl } from "../lib/utils";
 
 export interface InvitationRecord {
   id?: number;
@@ -647,33 +648,65 @@ export function Admin() {
 
                       {/* CARD 4: IBAN DETAYLARI */}
                       <div className="bg-brand-ivory/30 p-5 rounded-2xl border border-brand-slate/10 space-y-4">
-                        <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center gap-2 border-b border-brand-slate/10 pb-2">
-                          <Landmark className="w-4 h-4 text-emerald-600" /> 4. Takı & Hediye Hesabı (IBAN)
-                        </h5>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-brand-slate/10 pb-2">
+                          <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center gap-2">
+                            <Landmark className="w-4 h-4 text-emerald-600" /> 4. Takı & Hediye Hesabı (IBAN)
+                          </h5>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">IBAN Numarası</label>
+                          <label className="inline-flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-brand-slate/15 text-xs font-semibold text-brand-slate shadow-2xs hover:border-brand-gold transition-colors">
                             <input
-                              type="text"
-                              value={formRecord.ibanNumber || ''}
-                              onChange={e => setFormRecord({ ...formRecord, ibanNumber: e.target.value })}
-                              placeholder="TR12 0006 2000 0000 0000 0000 00"
-                              className="w-full bg-white font-mono border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                              type="checkbox"
+                              checked={Boolean(formRecord.ibanNumber && formRecord.ibanNumber.trim().length > 0)}
+                              onChange={e => {
+                                if (!e.target.checked) {
+                                  setFormRecord({ ...formRecord, ibanNumber: '', ibanHolder: '' });
+                                } else {
+                                  setFormRecord({ 
+                                    ...formRecord, 
+                                    ibanNumber: 'TR12 0006 2000 0000 0000 0000 00',
+                                    ibanHolder: `${formRecord.brideName || 'Gelin'} & ${formRecord.groomName || 'Damat'}`
+                                  });
+                                }
+                              }}
+                              className="w-4 h-4 text-brand-gold rounded border-gray-300 focus:ring-brand-gold"
                             />
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Hesap Sahibi Adı</label>
-                            <input
-                              type="text"
-                              value={formRecord.ibanHolder || ''}
-                              onChange={e => setFormRecord({ ...formRecord, ibanHolder: e.target.value })}
-                              placeholder="Örn: Umut Demir"
-                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
-                            />
-                          </div>
+                            <span>IBAN / Takı Hesabını Davetiyede Göster</span>
+                          </label>
                         </div>
+
+                        {formRecord.ibanNumber && formRecord.ibanNumber.trim().length > 0 ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">IBAN Numarası</label>
+                              <input
+                                type="text"
+                                value={formRecord.ibanNumber || ''}
+                                onChange={e => setFormRecord({ ...formRecord, ibanNumber: e.target.value })}
+                                placeholder="TR12 0006 2000 0000 0000 0000 00"
+                                className="w-full bg-white font-mono border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Hesap Sahibi Adı</label>
+                              <input
+                                type="text"
+                                value={formRecord.ibanHolder || ''}
+                                onChange={e => setFormRecord({ ...formRecord, ibanHolder: e.target.value })}
+                                placeholder="Örn: Umut Demir"
+                                className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="bg-amber-50/80 text-amber-900 border border-amber-200 p-4 rounded-xl text-xs flex items-center gap-3">
+                            <Sparkles className="w-5 h-5 text-amber-600 shrink-0" />
+                            <div>
+                              <strong className="font-bold block mb-0.5">IBAN Bilgisi Gizlendi (Pasif)</strong>
+                              Bu müşteri için davetiye sayfasında IBAN / Takı hesabı bölümü gösterilmeyecektir. Tekrar aktif etmek için yukarıdaki kutucuğu işaretleyebilirsiniz.
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* CARD 5: ŞABLON & BINDING AYARLARI */}
@@ -722,14 +755,22 @@ export function Admin() {
                           </div>
 
                           <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Arka Plan Müzik URL</label>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Arka Plan Müzik URL (MP3 veya Google Drive Linki)</label>
                             <input
                               type="url"
                               value={formRecord.audioUrl || ''}
                               onChange={e => setFormRecord({ ...formRecord, audioUrl: e.target.value })}
-                              placeholder="https://ornek.com/muzik.mp3"
+                              placeholder="https://drive.google.com/file/d/... VEYA https://ornek.com/muzik.mp3"
                               className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
                             />
+                            {formRecord.audioUrl && extractDriveId(formRecord.audioUrl) && (
+                              <div className="mt-1.5 p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>Google Drive ses bağlantısı tespit edildi. Otomatik ses akışına dönüştürülecektir.</span>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

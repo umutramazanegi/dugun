@@ -3,11 +3,13 @@ import { useParams, Link } from "react-router-dom";
 import { 
   MapPin, Clock, Calendar, Heart, Camera, Send, Music, VolumeX, Volume2, 
   ArrowLeft, Navigation, Sparkles, ChevronLeft, ChevronRight, X, CheckCircle2, 
-  Users, MessageSquare, Compass, Sun, Copy, Check, CreditCard, Gift, Landmark
+  Users, MessageSquare, Compass, Sun, Copy, Check, CreditCard, Gift, Landmark,
+  Mail, Play
 } from "lucide-react";
 import { format, differenceInSeconds } from "date-fns";
 import { tr } from "date-fns/locale";
 import { defaultWeddingConfigs, type WeddingConfig } from "../data/weddingConfigs";
+import { formatAudioUrl } from "../lib/utils";
 
 export function Invitation() {
   const { slug } = useParams<{ slug: string }>();
@@ -74,8 +76,8 @@ export function Invitation() {
             timeFormatted: timeStr,
             kinaDate: data.kinaDate || baseConfig.kinaDate || "14 Eylül 2026 - 19:00",
             kinaLocation: data.kinaLocation || baseConfig.kinaLocation || "Lale Sultan Kına Salonu, Beşiktaş",
-            ibanNumber: data.ibanNumber || baseConfig.ibanNumber || "TR12 0006 2000 0000 0000 0000 00",
-            ibanHolder: data.ibanHolder || baseConfig.ibanHolder || "Umut Demir",
+            ibanNumber: data.ibanNumber !== undefined && data.ibanNumber !== null ? data.ibanNumber : (baseConfig.ibanNumber || ""),
+            ibanHolder: data.ibanHolder !== undefined && data.ibanHolder !== null ? data.ibanHolder : (baseConfig.ibanHolder || ""),
             audioUrl: data.audioUrl || baseConfig.audioUrl,
             templateId: data.templateId || baseConfig.templateId || 'gokyuzu'
           });
@@ -89,18 +91,48 @@ export function Invitation() {
       });
   }, [activeSlug]);
 
-  // Audio setup
+  // Audio setup & Autoplay attempt
   useEffect(() => {
     if (config.audioUrl) {
-      audioRef.current = new Audio(config.audioUrl);
-      audioRef.current.loop = true;
+      const playableSrc = formatAudioUrl(config.audioUrl);
+      const audio = new Audio(playableSrc);
+      audio.loop = true;
+      audioRef.current = audio;
+
+      // Attempt immediate autoplay
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => setIsPlaying(true))
+          .catch(() => setIsPlaying(false));
+      }
     }
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
+        audioRef.current = null;
       }
     };
   }, [config.audioUrl]);
+
+  // Global first-interaction audio unlocker
+  useEffect(() => {
+    const unlockAudio = () => {
+      if (audioRef.current && audioRef.current.paused) {
+        audioRef.current.play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {});
+      }
+    };
+
+    window.addEventListener("click", unlockAudio, { once: true });
+    window.addEventListener("touchstart", unlockAudio, { once: true });
+
+    return () => {
+      window.removeEventListener("click", unlockAudio);
+      window.removeEventListener("touchstart", unlockAudio);
+    };
+  }, []);
 
   // Countdown timer loop
   useEffect(() => {
@@ -229,11 +261,11 @@ export function Invitation() {
         </button>
       )}
 
-      {/* MAIN CONTAINER (Mobile-First Centered Frame) */}
-      <main className="relative z-10 max-w-lg mx-auto min-h-screen bg-white/85 backdrop-blur-md shadow-2xl border-x border-brand-gold/10 pb-20">
+      {/* MAIN CONTAINER (Expanded Mobile & Desktop Layout Frame) */}
+      <main className="relative z-10 max-w-lg sm:max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-white/90 backdrop-blur-md shadow-2xl border-x border-brand-gold/10 pb-20">
         
         {/* ================= HERO SECTION ================= */}
-        <section className="relative min-h-[90vh] flex flex-col justify-between items-center text-center px-6 pt-12 pb-16 overflow-hidden">
+        <section className="relative min-h-[85vh] flex flex-col justify-between items-center text-center px-6 sm:px-12 pt-12 pb-16 overflow-hidden">
           
           {/* Subtle Decorative Arch Header */}
           <div className="w-full flex flex-col items-center animate-float-slow">
@@ -247,43 +279,43 @@ export function Invitation() {
 
           {/* Couple Names */}
           <div className="my-6">
-            <h1 className="font-serif text-5xl sm:text-6xl text-brand-slate tracking-tight leading-tight mb-2">
+            <h1 className="font-serif text-5xl sm:text-6xl md:text-7xl text-brand-slate tracking-tight leading-tight mb-2">
               {config.brideName}
             </h1>
-            <div className="my-1 flex items-center justify-center gap-3 text-brand-gold">
-              <span className="w-10 h-[1px] bg-brand-gold/30"></span>
-              <span className="font-serif italic text-3xl font-light">&</span>
-              <span className="w-10 h-[1px] bg-brand-gold/30"></span>
+            <div className="my-2 flex items-center justify-center gap-4 text-brand-gold">
+              <span className="w-12 h-[1px] bg-brand-gold/30"></span>
+              <span className="font-serif italic text-3xl sm:text-4xl font-light">&</span>
+              <span className="w-12 h-[1px] bg-brand-gold/30"></span>
             </div>
-            <h1 className="font-serif text-5xl sm:text-6xl text-brand-slate tracking-tight leading-tight">
+            <h1 className="font-serif text-5xl sm:text-6xl md:text-7xl text-brand-slate tracking-tight leading-tight">
               {config.groomName}
             </h1>
           </div>
 
           {/* Hero Couple Photo Frame */}
-          <div className="relative my-4 w-64 h-80 sm:w-72 sm:h-96 rounded-t-full rounded-b-3xl overflow-hidden border-4 border-white shadow-2xl p-1 bg-gradient-to-b from-brand-gold/30 via-brand-rose/20 to-white/80 transform hover:scale-[1.02] transition-transform duration-500">
+          <div className="relative my-6 w-64 h-80 sm:w-80 sm:h-[420px] md:w-96 md:h-[480px] rounded-t-full rounded-b-3xl overflow-hidden border-4 border-white shadow-2xl p-1 bg-gradient-to-b from-brand-gold/30 via-brand-rose/20 to-white/80 transform hover:scale-[1.02] transition-transform duration-500">
             <img 
               src={config.heroPhotoUrl} 
               alt={config.coupleDisplay} 
               className="w-full h-full object-cover rounded-t-full rounded-b-2xl"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent"></div>
-            <div className="absolute bottom-4 left-0 right-0 text-white font-serif italic text-sm tracking-widest text-center">
+            <div className="absolute bottom-4 left-0 right-0 text-white font-serif italic text-sm sm:text-base tracking-widest text-center">
               Aşkla, Sonsuzluğa...
             </div>
           </div>
 
           {/* Date & Location Highlights */}
-          <div className="w-full space-y-3 pt-4">
-            <p className="text-brand-slate-light font-sans text-sm sm:text-base font-light px-4 leading-relaxed">
+          <div className="w-full space-y-4 pt-4 max-w-xl mx-auto">
+            <p className="text-brand-slate-light font-sans text-sm sm:text-base md:text-lg font-light px-4 leading-relaxed">
               "Bu özel günümüzde sizleri de aramızda görmekten mutluluk duyarız."
             </p>
             
-            <div className="inline-flex items-center gap-3 bg-brand-ivory/80 border border-brand-gold/20 rounded-full px-6 py-2.5 shadow-sm text-xs sm:text-sm font-serif text-brand-slate">
-              <Calendar className="w-4 h-4 text-brand-gold" />
+            <div className="inline-flex items-center gap-3 sm:gap-4 bg-brand-ivory/80 border border-brand-gold/20 rounded-full px-6 sm:px-8 py-3 shadow-sm text-xs sm:text-sm md:text-base font-serif text-brand-slate">
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-brand-gold" />
               <span>{config.dateFormatted}</span>
               <span className="text-brand-gold">•</span>
-              <Clock className="w-4 h-4 text-brand-gold" />
+              <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-brand-gold" />
               <span>{config.timeFormatted}</span>
             </div>
           </div>
@@ -291,25 +323,25 @@ export function Invitation() {
         </section>
 
         {/* ================= INVITATION QUOTE SECTION ================= */}
-        <section className="px-8 py-10 text-center bg-gradient-to-b from-brand-ivory/40 to-white border-y border-brand-gold/10 relative">
-          <div className="max-w-sm mx-auto">
-            <Sparkles className="w-6 h-6 text-brand-gold mx-auto mb-3 opacity-75" />
-            <p className="font-serif italic text-lg sm:text-xl text-brand-slate leading-relaxed">
+        <section className="px-8 sm:px-12 py-12 text-center bg-gradient-to-b from-brand-ivory/40 to-white border-y border-brand-gold/10 relative">
+          <div className="max-w-2xl mx-auto">
+            <Sparkles className="w-7 h-7 text-brand-gold mx-auto mb-4 opacity-75" />
+            <p className="font-serif italic text-lg sm:text-xl md:text-2xl text-brand-slate leading-relaxed">
               "{config.invitationText}"
             </p>
-            <div className="w-16 h-[2px] bg-brand-gold/30 mx-auto mt-6"></div>
+            <div className="w-24 h-[2px] bg-brand-gold/30 mx-auto mt-6"></div>
           </div>
 
           {/* PARENTS / AILELERIMIZ SECTION */}
           {(config.brideParents || config.groomParents) && (
-            <div className="mt-8 pt-6 border-t border-brand-gold/15 grid grid-cols-2 gap-4 max-w-sm mx-auto">
-              <div className="bg-white/80 p-4 rounded-2xl border border-brand-gold/10 shadow-sm text-center">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-brand-gold block mb-1">Gelin Ailesi</span>
-                <p className="font-serif text-sm font-medium text-brand-slate">{config.brideParents || "Yılmaz Ailesi"}</p>
+            <div className="mt-10 pt-8 border-t border-brand-gold/15 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto">
+              <div className="bg-white/80 p-5 rounded-2xl border border-brand-gold/10 shadow-sm text-center">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-brand-gold block mb-1">Gelin Ailesi</span>
+                <p className="font-serif text-base font-medium text-brand-slate">{config.brideParents || "Yılmaz Ailesi"}</p>
               </div>
-              <div className="bg-white/80 p-4 rounded-2xl border border-brand-gold/10 shadow-sm text-center">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-brand-gold block mb-1">Damat Ailesi</span>
-                <p className="font-serif text-sm font-medium text-brand-slate">{config.groomParents || "Demir Ailesi"}</p>
+              <div className="bg-white/80 p-5 rounded-2xl border border-brand-gold/10 shadow-sm text-center">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-brand-gold block mb-1">Damat Ailesi</span>
+                <p className="font-serif text-base font-medium text-brand-slate">{config.groomParents || "Demir Ailesi"}</p>
               </div>
             </div>
           )}
@@ -324,10 +356,10 @@ export function Invitation() {
             Düğün Gününe Kalan Zaman
           </h2>
 
-          <div className="grid grid-cols-4 gap-2 sm:gap-4 max-w-sm mx-auto">
+          <div className="grid grid-cols-4 gap-2 sm:gap-4 max-w-xl mx-auto">
             {/* Days */}
-            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-4 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
-              <span className="font-serif text-2xl sm:text-3xl font-bold text-brand-slate">
+            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-5 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
+              <span className="font-serif text-2xl sm:text-4xl font-bold text-brand-slate">
                 {String(days).padStart(2, '0')}
               </span>
               <span className="text-[10px] sm:text-xs font-sans text-brand-slate/60 uppercase tracking-wider mt-1">
@@ -336,8 +368,8 @@ export function Invitation() {
             </div>
 
             {/* Hours */}
-            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-4 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
-              <span className="font-serif text-2xl sm:text-3xl font-bold text-brand-slate">
+            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-5 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
+              <span className="font-serif text-2xl sm:text-4xl font-bold text-brand-slate">
                 {String(hours).padStart(2, '0')}
               </span>
               <span className="text-[10px] sm:text-xs font-sans text-brand-slate/60 uppercase tracking-wider mt-1">
@@ -346,8 +378,8 @@ export function Invitation() {
             </div>
 
             {/* Minutes */}
-            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-4 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
-              <span className="font-serif text-2xl sm:text-3xl font-bold text-brand-slate">
+            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-5 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center">
+              <span className="font-serif text-2xl sm:text-4xl font-bold text-brand-slate">
                 {String(minutes).padStart(2, '0')}
               </span>
               <span className="text-[10px] sm:text-xs font-sans text-brand-slate/60 uppercase tracking-wider mt-1">
@@ -356,8 +388,8 @@ export function Invitation() {
             </div>
 
             {/* Seconds */}
-            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-4 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center bg-brand-gold/5 border-brand-gold/40">
-              <span className="font-serif text-2xl sm:text-3xl font-bold text-brand-gold animate-pulse">
+            <div className="bg-gradient-to-b from-brand-ivory to-white p-3 sm:p-5 rounded-2xl border border-brand-gold/20 shadow-sm flex flex-col items-center bg-brand-gold/5 border-brand-gold/40">
+              <span className="font-serif text-2xl sm:text-4xl font-bold text-brand-gold animate-pulse">
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[10px] sm:text-xs font-sans text-brand-slate/60 uppercase tracking-wider mt-1">
@@ -368,7 +400,7 @@ export function Invitation() {
         </section>
 
         {/* ================= WEDDING & KINA PROGRAM DETAILS ================= */}
-        <section className="px-6 py-8 space-y-6">
+        <section className="px-6 sm:px-10 py-10 space-y-6">
           <div className="text-center">
             <span className="text-brand-gold tracking-[0.25em] text-xs font-bold uppercase mb-1 block">
               Program Akışı
@@ -378,7 +410,7 @@ export function Invitation() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-5">
+          <div className={`grid grid-cols-1 ${config.kinaDate ? 'md:grid-cols-2' : ''} gap-6`}>
             {/* DÜĞÜN TÖRENİ CARD */}
             <div className="bg-gradient-to-br from-white via-brand-ivory/50 to-white p-6 rounded-2xl border-2 border-brand-gold/25 shadow-sm relative overflow-hidden">
               <div className="absolute top-0 right-0 bg-brand-gold text-white text-[10px] uppercase tracking-widest font-bold px-3 py-1 rounded-bl-xl shadow-xs">
@@ -424,7 +456,7 @@ export function Invitation() {
         </section>
 
         {/* ================= IBAN / TAKI HEDİYE HESABI SECTION ================= */}
-        {config.ibanNumber && (
+        {config.ibanNumber && config.ibanNumber.trim() !== "" && (
           <section className="px-6 py-8">
             <div className="bg-gradient-to-br from-brand-slate via-slate-800 to-brand-slate text-white p-6 sm:p-8 rounded-3xl shadow-xl relative overflow-hidden border border-brand-gold/30">
               <div className="absolute top-0 right-0 p-8 opacity-10">
