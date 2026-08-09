@@ -1,7 +1,10 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music } from "lucide-react";
+import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music, Printer, QrCode, RefreshCw } from "lucide-react";
 import { memoryWallPosts } from "../data/mockData";
-import { extractDriveId, formatAudioUrl } from "../lib/utils";
+import { extractDriveId, formatAudioUrl, formatMediaUrl } from "../lib/utils";
+import { handCardModels } from "../data/handCardModels";
+import { HandCardPrintModal } from "../components/HandCardPrintModal";
+import { googleSignIn, getAccessToken, initAuth } from "../lib/firebase";
 
 export interface InvitationRecord {
   id?: number;
@@ -17,15 +20,17 @@ export interface InvitationRecord {
   ibanNumber?: string;
   ibanHolder?: string;
   templateId?: string;
+  handCardModelId?: string;
+  qrTargetUrl?: string;
   pin?: string;
   audioUrl?: string;
+  driveFolderUrl?: string;
 }
 
 export function Admin() {
   const [activeTab, setActiveTab] = useState<'invitations' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>('invitations');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState<'admin' | 'company' | null>(null);
-  const [loginType, setLoginType] = useState<'platform' | 'company'>('company');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [captchaVerified, setCaptchaVerified] = useState(false);
@@ -42,8 +47,98 @@ export function Admin() {
   const [invitationsList, setInvitationsList] = useState<InvitationRecord[]>([]);
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [adminWallPosts, setAdminWallPosts] = useState<any[]>(memoryWallPosts);
+
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    initAuth();
+  }, []);
+
+  const handleSyncToDrive = async () => {
+    try {
+      setIsSyncing(true);
+      let token = await getAccessToken();
+      if (!token) {
+        const res = await googleSignIn();
+        if (res?.accessToken) {
+          token = res.accessToken;
+        } else {
+          throw new Error('Google Sign In başarısız.');
+        }
+      }
+
+      const response = await fetch('/api/drive/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ weddingSlug: formRecord.slug })
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        alert(`Başarılı! ${data.syncedCount} dosya Google Drive'a yüklendi.`);
+        fetchWallPosts(); // Refresh list to get new drive URLs
+      } else {
+        alert('Hata: ' + data.error);
+      }
+    } catch (err: any) {
+      alert('Senkronizasyon hatası: ' + err.message);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const fetchWallPosts = (slugToFetch?: string) => {
+    const targetSlug = slugToFetch || formRecord.slug || 'umut-ayse';
+    fetch(`/api/posts/${targetSlug}`)
+      .then(res => res.ok ? res.json() : [])
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAdminWallPosts(data);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleDeletePost = async (id: number | string) => {
+    if (!confirm('Bu anı paylaşımını kalıcı olarak silmek istediğinize emin misiniz? (Google Drive ve Sunucudan silinecektir)')) return;
+    
+    let token = await getAccessToken();
+    try {
+      if (!token) {
+        // Attempt to get token for Drive deletion, ignore if fails
+        const res = await googleSignIn().catch(() => null);
+        if (res?.accessToken) token = res.accessToken;
+      }
+    } catch (e) {
+      console.warn("Could not get Google auth token for drive deletion", e);
+    }
+
+    try {
+      const response = await fetch(`/api/posts/${id}`, { 
+        method: 'DELETE',
+        headers: token ? {
+          'Authorization': `Bearer ${token}`
+        } : {}
+      });
+      if (response.ok) {
+        setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+      } else {
+        const errData = await response.json().catch(() => null);
+        alert('Silme sırasında hata oluştu: ' + (errData?.error || 'Bilinmeyen hata'));
+        setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+      }
+    } catch (err) {
+      console.error(err);
+      setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+    }
+  };
 
   // Form State for editing/creating invitation
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [formRecord, setFormRecord] = useState<InvitationRecord>({
     slug: 'umut-ayse',
     brideName: 'Ayşe',
@@ -57,8 +152,11 @@ export function Admin() {
     ibanNumber: 'TR12 0006 2000 0000 0000 0000 00',
     ibanHolder: 'Umut Demir',
     templateId: 'gokyuzu',
+    handCardModelId: 'bahce-sage',
+    qrTargetUrl: 'https://dugun.polimersoft.com/ani-duvari/umut-ayse',
     pin: '1234',
-    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3'
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3',
+    driveFolderUrl: 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'
   });
 
   const fetchInvitations = () => {
@@ -96,7 +194,8 @@ export function Admin() {
       ibanHolder: item.ibanHolder || '',
       templateId: item.templateId || 'gokyuzu',
       pin: item.pin || '1234',
-      audioUrl: item.audioUrl || ''
+      audioUrl: item.audioUrl || '',
+      driveFolderUrl: item.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'
     });
   };
 
@@ -124,6 +223,7 @@ export function Admin() {
   useEffect(() => {
     if (isLoggedIn) {
       fetchInvitations();
+      fetchWallPosts();
 
       if (userRole === 'admin') {
         fetch('/api/settings')
@@ -135,7 +235,7 @@ export function Admin() {
           .catch(err => console.error(err));
       }
     }
-  }, [isLoggedIn, userRole]);
+  }, [isLoggedIn, userRole, activeTab]);
 
   const handleSaveInvitationForm = async (e: FormEvent) => {
     e.preventDefault();
@@ -219,7 +319,7 @@ export function Admin() {
       const response = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, loginType })
+        body: JSON.stringify({ username, password })
       });
       
       const data = await response.json();
@@ -244,37 +344,19 @@ export function Admin() {
         
         <div className="bg-white max-w-[440px] w-full rounded-[32px] shadow-sm border border-brand-gold/10 p-10 flex flex-col">
           
-          {/* Toggle */}
-          <div className="bg-brand-ivory/50 rounded-2xl p-1.5 flex mb-10 border border-brand-slate/5">
-            <button 
-              onClick={() => setLoginType('platform')}
-              className={`flex-1 py-3 text-sm font-medium rounded-xl transition-all ${loginType === 'platform' ? 'bg-white text-brand-slate shadow-sm' : 'text-brand-slate/60 hover:text-brand-slate'}`}
-            >
-              Platform
-            </button>
-            <button 
-              onClick={() => setLoginType('company')}
-              className={`flex-1 py-3 text-sm font-medium rounded-xl transition-all ${loginType === 'company' ? 'bg-white text-brand-slate shadow-sm' : 'text-brand-slate/60 hover:text-brand-slate'}`}
-            >
-              Şirket girişi
-            </button>
-          </div>
-
-          <div className="mb-10">
-            <h1 className="font-serif text-[32px] text-brand-slate mb-4">
-              {loginType === 'company' ? 'Şirket Girişi' : 'Platform Girişi'}
+          <div className="mb-10 text-center">
+            <h1 className="font-serif text-[32px] text-brand-slate mb-3">
+              Yönetim Paneli Girişi
             </h1>
             <p className="text-sm text-brand-slate/80 font-light leading-relaxed">
-              {loginType === 'company' 
-                ? "Salon / organizasyon hesabınızla giriş yapın. Düğünlerinizi yönetin ve sabit QR'ı aktif düğüne bağlayın." 
-                : "Düğün veya özel sünnet sayfası oluşturmak, şirketleri yönetmek ve panelleri yönetmek için giriş yap."}
+              Düğün davetiyelerini yönetmek, yeni davetiyeler oluşturmak ve sistem ayarlarını düzenlemek için giriş yapın.
             </p>
           </div>
           
           <form onSubmit={handleLogin} className="space-y-6">
             <div>
               <label className="block text-sm font-medium text-brand-slate mb-2">
-                {loginType === 'company' ? 'Şirket kullanıcı adı' : 'Yönetici kullanıcı adı'}
+                Kullanıcı Adı
               </label>
               <input
                 type="text"
@@ -332,11 +414,10 @@ export function Admin() {
               disabled={isLoading}
               className="w-full py-4 bg-[#C5A059] hover:bg-[#B6924D] text-white rounded-3xl font-medium transition-colors text-[15px] mt-4 disabled:opacity-70"
             >
-              {isLoading ? 'Giriş Yapılıyor...' : (loginType === 'company' ? 'Şirket Paneline Gir' : 'Yönetim Paneline Gir')}
+              {isLoading ? 'Giriş Yapılıyor...' : 'Yönetim Paneline Gir'}
             </button>
             <div className="text-center text-xs text-brand-slate/50 mt-4 space-y-1">
               <p>Demo Admin: k: <strong>admin</strong> | ş: <strong>admin</strong></p>
-              <p>Demo Şirket: k: <strong>misafir</strong> | ş: <strong>misafir</strong></p>
             </div>
           </form>
         </div>
@@ -775,6 +856,94 @@ export function Admin() {
                         </div>
                       </div>
 
+                      {/* CARD 6: SEÇİLİ QR EL KARTI & BASKI ÜRETİMİ */}
+                      <div className="bg-brand-ivory/40 p-5 rounded-2xl border border-brand-gold/30 space-y-4">
+                        <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center justify-between border-b border-brand-slate/10 pb-2">
+                          <span className="flex items-center gap-2">
+                            <QrCode className="w-4 h-4 text-brand-gold" /> 6. Müşteri QR El Kartı Modeli & Karekod Hedef Bağlantısı
+                          </span>
+                          <span className="text-xs font-semibold text-brand-gold bg-brand-gold/10 px-2.5 py-1 rounded-full border border-brand-gold/20">
+                            Fiziksel Baskı & PDF
+                          </span>
+                        </h5>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Müşterinin Seçtiği El Kartı Modeli
+                            </label>
+                            <select
+                              value={formRecord.handCardModelId || 'bahce-sage'}
+                              onChange={e => setFormRecord({ ...formRecord, handCardModelId: e.target.value })}
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                            >
+                              {handCardModels.map(m => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name} ({m.category})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Karekodun Yönleneceği Hedef URL (QR Linki)
+                            </label>
+                            <input
+                              type="url"
+                              value={formRecord.qrTargetUrl || `https://dugun.polimersoft.com/ani-duvari/${formRecord.slug}`}
+                              onChange={e => setFormRecord({ ...formRecord, qrTargetUrl: e.target.value })}
+                              placeholder="https://dugun.polimersoft.com/ani-duvari/slug"
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm font-mono focus:border-brand-gold focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Google Drive Fotoğraf & Anı Klasör URL (Tüm Yüklemeler)
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                type="url"
+                                value={formRecord.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'}
+                                onChange={e => setFormRecord({ ...formRecord, driveFolderUrl: e.target.value })}
+                                placeholder="https://drive.google.com/drive/folders/..."
+                                className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm font-mono focus:border-brand-gold focus:outline-none"
+                              />
+                              {formRecord.driveFolderUrl && (
+                                <a
+                                  href={formRecord.driveFolderUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors"
+                                >
+                                  <span>Klasörü Aç</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              * Misafirlerinizin yüklediği tüm fotoğraflar bu Google Drive arşiv klasöründe depolanır.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-brand-slate/10">
+                          <p className="text-xs text-brand-slate/70 italic">
+                            * QR koda telefon okutulduğunda bu link açılır. Baskı modalinde de anında güncellenir.
+                          </p>
+
+                          <button
+                            type="button"
+                            onClick={() => setIsPrintModalOpen(true)}
+                            className="w-full sm:w-auto bg-brand-gold hover:bg-brand-gold-light text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-wider shrink-0"
+                          >
+                            <Printer className="w-4 h-4" />
+                            <span>Baskı Al / Şablon Yükle ({formRecord.brideName} & {formRecord.groomName})</span>
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="pt-2 flex flex-col sm:flex-row items-center justify-end gap-3">
                         <button
                           type="submit"
@@ -853,24 +1022,77 @@ export function Admin() {
               </div>
             )}
 
-            {(activeTab === 'wall' && userRole === 'company') && (
+            {activeTab === 'wall' && (
               <div>
-                <h3 className="font-serif text-xl mb-6 text-brand-slate">Gelen Anılar</h3>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 bg-emerald-50/80 p-5 rounded-2xl border border-emerald-200">
+                  <div>
+                    <h3 className="font-serif text-xl text-brand-slate flex items-center gap-2">
+                      <span>Gelen Fotoğraf & Anılar</span>
+                      <span className="text-xs bg-emerald-700 text-white font-sans px-2.5 py-0.5 rounded-full font-bold">
+                        {adminWallPosts.length} Adet
+                      </span>
+                    </h3>
+                    <p className="text-xs text-brand-slate/70 mt-1">
+                      {formRecord.brideName} & {formRecord.groomName} düğünü için misafirlerin yüklediği içerikler.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 w-full sm:w-auto">
+                    <button
+                      onClick={handleSyncToDrive}
+                      disabled={isSyncing}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm shrink-0 disabled:opacity-70"
+                    >
+                      {isSyncing ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Eşitleniyor...</span>
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="w-4 h-4" />
+                          <span>Google Drive'a Yedekle</span>
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={formRecord.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm shrink-0"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Drive Klasörünü Aç</span>
+                    </a>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                  {memoryWallPosts.map(post => (
-                    <div key={post.id} className="border border-brand-slate/10 rounded-lg overflow-hidden group">
-                      {post.type === 'image' ? (
-                        <div className="aspect-square bg-brand-ivory">
-                          <img src={post.content} alt="" className="w-full h-full object-cover" />
+                  {adminWallPosts.map(post => (
+                    <div key={post.id} className="border border-brand-slate/10 rounded-xl overflow-hidden group bg-white shadow-xs hover:shadow-md transition-shadow">
+                      {post.type === 'video' || (post.content && post.content.startsWith('data:video')) ? (
+                        <div className="aspect-square bg-black overflow-hidden flex items-center justify-center">
+                          <video src={formatMediaUrl(post.content)} controls className="w-full h-full object-contain" />
+                        </div>
+                      ) : post.type === 'image' || (post.content && post.content.startsWith('data:image')) || (post.content && post.content.match(/^(\/uploads|http)/)) ? (
+                        <div className="aspect-square bg-brand-ivory overflow-hidden">
+                          <img src={formatMediaUrl(post.content)} alt="Anı" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         </div>
                       ) : (
-                        <div className="aspect-square bg-brand-ivory p-4 flex items-center justify-center text-center text-sm italic text-brand-slate">
+                        <div className="aspect-square bg-brand-ivory/80 p-4 flex items-center justify-center text-center text-sm italic text-brand-slate">
                           "{post.content}"
                         </div>
                       )}
-                      <div className="p-3 bg-white flex justify-between items-center">
-                        <span className="text-xs font-medium truncate pr-2 text-brand-slate">{post.guestName}</span>
-                        <button className="text-brand-rose hover:text-red-600 p-1 transition-colors" title="Sil">
+                      <div className="p-3 bg-white flex justify-between items-center border-t border-gray-100">
+                        <div>
+                          <span className="text-xs font-semibold block truncate text-brand-slate">{post.guestName || 'Misafir'}</span>
+                          <span className="text-[10px] text-gray-400">{post.timestamp || 'Yeni'}</span>
+                        </div>
+                        <button 
+                          onClick={() => handleDeletePost(post.id)}
+                          className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg transition-colors" 
+                          title="Anıyı Sil"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -925,6 +1147,16 @@ export function Admin() {
         </div>
 
       </div>
+      {/* HAND CARD PRINT & PDF MODAL */}
+      <HandCardPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        brideName={formRecord.brideName}
+        groomName={formRecord.groomName}
+        slug={formRecord.slug}
+        selectedModelId={formRecord.handCardModelId || 'bahce-sage'}
+      />
+
     </div>
   );
 }

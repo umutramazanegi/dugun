@@ -46,7 +46,8 @@ export async function runMigrations() {
       { name: 'ibanHolder', type: 'NVARCHAR(100)' },
       { name: 'templateId', type: "VARCHAR(50) DEFAULT 'gokyuzu'" },
       { name: 'pin', type: 'VARCHAR(20)' },
-      { name: 'audioUrl', type: 'NVARCHAR(500)' }
+      { name: 'audioUrl', type: 'NVARCHAR(500)' },
+      { name: 'driveFolderUrl', type: "NVARCHAR(500) DEFAULT 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'" }
     ];
 
     for (const col of columns) {
@@ -196,10 +197,13 @@ export async function runMigrations() {
           settingValue NVARCHAR(MAX)
         );
         INSERT INTO PlatformSettings (settingKey, settingValue) VALUES ('whatsappNumber', '+905435073342');
+        INSERT INTO PlatformSettings (settingKey, settingValue) VALUES ('driveFolderUrl', 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link');
       END
       ELSE
       BEGIN
         UPDATE PlatformSettings SET settingValue = '+905435073342' WHERE settingKey = 'whatsappNumber';
+        IF NOT EXISTS (SELECT * FROM PlatformSettings WHERE settingKey = 'driveFolderUrl')
+          INSERT INTO PlatformSettings (settingKey, settingValue) VALUES ('driveFolderUrl', 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link');
       END
     `);
 

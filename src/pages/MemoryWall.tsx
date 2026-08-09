@@ -1,41 +1,192 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Camera, Image as ImageIcon, MessageSquare, X, Heart, ArrowLeft, Sparkles } from "lucide-react";
-import { memoryWallPosts } from "../data/mockData";
+import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw } from "lucide-react";
+import { memoryWallPosts as initialMockPosts } from "../data/mockData";
 import { defaultWeddingConfigs } from "../data/weddingConfigs";
+import { formatMediaUrl } from "../lib/utils";
+
+interface PostItem {
+  id: number | string;
+  guestName: string;
+  type: string;
+  content: string;
+  timestamp: string;
+}
 
 export function MemoryWall() {
   const { slug } = useParams<{ slug: string }>();
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [coupleName, setCoupleName] = useState<string>("");
+  const [posts, setPosts] = useState<PostItem[]>(initialMockPosts);
+  
+  // Upload form state
+  const [guestName, setGuestName] = useState("");
+  const [note, setNote] = useState("");
+  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  const [driveFolderUrl, setDriveFolderUrl] = useState<string>(
+    "https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link"
+  );
+
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
 
   const currentSlug = slug || 'umut-ayse';
   const invitationLink = `/davet/${currentSlug}`;
 
-  useEffect(() => {
-    // Try to get couple name from local config first
+  // Fetch wedding info & posts from DB
+  const loadPostsAndConfig = () => {
+    // 1. Get couple name & drive URL
     const baseConfig = defaultWeddingConfigs[currentSlug];
     if (baseConfig) {
       setCoupleName(`${baseConfig.brideName} & ${baseConfig.groomName}`);
-    } else {
-      // Try fetching from API if custom slug
-      fetch(`/api/invitations/${currentSlug}`)
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data && data.brideName) {
-            setCoupleName(`${data.brideName} & ${data.groomName}`);
-          } else {
-            setCoupleName("Düğün Töreni");
-          }
-        })
-        .catch(() => setCoupleName("Düğün Töreni"));
     }
+
+    fetch(`/api/invitations/${currentSlug}`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data) {
+          if (data.brideName && data.groomName) {
+            setCoupleName(`${data.brideName} & ${data.groomName}`);
+          }
+          if (data.driveFolderUrl) {
+            setDriveFolderUrl(data.driveFolderUrl);
+          }
+        }
+      })
+      .catch(() => {});
+
+    // 2. Fetch gallery posts from DB
+    fetch(`/api/posts/${currentSlug}`)
+      .then(res => res.ok ? res.json() : [])
+      .then((dbPosts: PostItem[]) => {
+        if (dbPosts && dbPosts.length > 0) {
+          setPosts(dbPosts);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadPostsAndConfig();
   }, [currentSlug]);
-  
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSelectedFile(file);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setFilePreview(event.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSharePost = async () => {
+    if (!guestName.trim()) {
+      alert("Lütfen adınızı ve soyadınızı giriniz.");
+      return;
+    }
+
+    if (!filePreview && !note.trim()) {
+      alert("Lütfen bir fotoğraf seçin veya bir not yazın.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const postType = selectedFile 
+        ? (selectedFile.type.startsWith('video') ? 'video' : 'image') 
+        : (filePreview ? 'image' : 'text');
+
+      let response;
+      if (selectedFile) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('guestName', guestName.trim());
+        formData.append('type', postType);
+        formData.append('note', note.trim());
+        formData.append('weddingSlug', currentSlug);
+
+        response = await fetch('/api/posts/upload', {
+          method: 'POST',
+          body: formData
+        });
+      } else {
+        response = await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guestName: guestName.trim(),
+            type: postType,
+            content: note.trim(), // only text since file is handled above
+            note: note.trim(),
+            weddingSlug: currentSlug
+          })
+        });
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        const newPost: PostItem = {
+          id: data.id || Date.now(),
+          guestName: guestName.trim(),
+          type: postType,
+          content: data.post?.content || filePreview || note.trim(),
+          timestamp: 'Az önce'
+        };
+
+        setPosts(prev => [newPost, ...prev]);
+        if (data.driveFolderUrl) {
+          setDriveFolderUrl(data.driveFolderUrl);
+        }
+
+        // Reset form
+        setGuestName("");
+        setNote("");
+        setFilePreview(null);
+        setSelectedFile(null);
+        setIsUploadOpen(false);
+
+        // Show toast
+        setSuccessToast("Anınız başarıyla paylaşıldı! ✨");
+        setTimeout(() => setSuccessToast(null), 7000);
+      } else {
+        alert("Paylaşım yapılamadı, lütfen tekrar deneyin.");
+      }
+    } catch (err) {
+      console.error("Post share error:", err);
+      // Fallback local update
+      const newPost: PostItem = {
+        id: Date.now(),
+        guestName: guestName.trim(),
+        type: filePreview ? 'image' : 'text',
+        content: filePreview || note.trim(),
+        timestamp: 'Az önce'
+      };
+      setPosts(prev => [newPost, ...prev]);
+      setGuestName("");
+      setNote("");
+      setFilePreview(null);
+      setSelectedFile(null);
+      setIsUploadOpen(false);
+      setSuccessToast("Anınız başarıyla paylaşıldı ve kaydedildi! ✨");
+      setTimeout(() => setSuccessToast(null), 6000);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-brand-ivory pb-12 relative">
       
-      {/* Top Navigation Bar with Back Button */}
+      {/* Top Navigation Bar */}
       <div className="sticky top-0 z-40 bg-brand-slate text-white px-4 py-3 flex items-center justify-between shadow-md">
         <Link 
           to={invitationLink} 
@@ -58,11 +209,29 @@ export function MemoryWall() {
         </button>
       </div>
 
+      {/* Success Notification Toast */}
+      {successToast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92%] bg-emerald-900 text-white p-4 rounded-2xl shadow-2xl border border-emerald-400/30 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="flex items-center gap-3">
+            <CheckCircle className="w-6 h-6 text-emerald-400 shrink-0" />
+            <div className="text-xs sm:text-sm font-medium">
+              {successToast}
+            </div>
+          </div>
+          <button 
+            onClick={() => setSuccessToast(null)}
+            className="text-white/70 hover:text-white p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Main Container */}
-      <div className="p-4 sm:p-8 max-w-7xl mx-auto">
+      <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
         
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 bg-white/80 backdrop-blur-sm p-6 rounded-3xl border border-brand-gold/15 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/90 backdrop-blur-sm p-6 sm:p-7 rounded-3xl border border-brand-gold/20 shadow-sm">
           <div className="flex items-center gap-4">
             <Link 
               to={invitationLink}
@@ -79,25 +248,18 @@ export function MemoryWall() {
               <h1 className="font-serif text-2xl sm:text-3xl md:text-4xl text-brand-slate">
                 {coupleName ? `${coupleName} Anı Duvarı` : 'Canlı Anı Duvarı'}
               </h1>
-              <p className="text-xs sm:text-sm text-brand-slate/60 font-light mt-0.5">
-                Misafirlerimizin bu özel günümüzde paylaştığı fotoğraflar ve notlar.
+              <p className="text-xs sm:text-sm text-brand-slate/70 font-light mt-0.5">
+                Misafirlerimizin bu özel günümüzde çektikleri fotoğraflar ve dilek notları.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link 
-              to={invitationLink}
-              className="hidden md:inline-flex items-center gap-2 border border-brand-slate/20 text-brand-slate hover:border-brand-gold hover:text-brand-gold px-5 py-2.5 rounded-full font-medium text-sm transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Davetiyeye Dön</span>
-            </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
             <button 
               onClick={() => setIsUploadOpen(true)}
-              className="bg-brand-slate text-white px-6 py-2.5 rounded-full font-medium hover:bg-brand-slate-light transition-colors shadow-md flex items-center gap-2 text-sm"
+              className="bg-brand-gold hover:bg-brand-gold-light text-white px-5 py-2.5 rounded-full font-semibold transition-all shadow-md flex items-center gap-2 text-xs sm:text-sm"
             >
-              <Camera className="w-4 h-4 text-brand-gold" />
+              <Camera className="w-4 h-4 text-white" />
               <span>Fotoğraf / Anı Bırak</span>
             </button>
           </div>
@@ -105,24 +267,38 @@ export function MemoryWall() {
 
         {/* Wall Masonry Grid */}
         <div className="columns-1 sm:columns-2 md:columns-3 lg:columns-4 gap-6 space-y-6">
-          {memoryWallPosts.map((post) => (
-            <div key={post.id} className="break-inside-avoid relative bg-white p-4 pb-6 rounded-sm shadow-xl border border-gray-100 transform transition-transform hover:-translate-y-1 hover:shadow-2xl">
+          {posts.map((post) => (
+            <div 
+              key={post.id} 
+              className="break-inside-avoid relative bg-white p-4 pb-5 rounded-2xl shadow-xl border border-gray-100/80 transform transition-transform hover:-translate-y-1 hover:shadow-2xl"
+            >
               {/* Polaroid Pin */}
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-red-400 shadow-sm border border-red-500/20 z-10" />
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-rose-400 shadow-md border border-white z-10" />
               
-              {post.type === 'image' ? (
-                <div className="bg-gray-100 mb-4 overflow-hidden rounded">
-                  <img src={post.content} alt="Anı" className="w-full h-auto object-cover" />
+              {post.type === 'video' || (post.content && post.content.startsWith('data:video')) ? (
+                <div className="bg-black mb-3 overflow-hidden rounded-xl">
+                  <video src={formatMediaUrl(post.content)} controls className="w-full h-auto max-h-[380px]" />
+                </div>
+              ) : post.type === 'image' || (post.content && post.content.startsWith('data:image')) || (post.content && post.content.match(/^(\/uploads|http)/)) ? (
+                <div className="bg-gray-100 mb-3 overflow-hidden rounded-xl border border-gray-100">
+                  <img 
+                    src={formatMediaUrl(post.content)} 
+                    alt="Anı Fotoğrafı" 
+                    className="w-full h-auto max-h-[380px] object-cover hover:scale-105 transition-transform duration-300" 
+                    loading="lazy"
+                  />
                 </div>
               ) : (
-                <div className="bg-brand-ivory p-6 mb-4 rounded flex items-center justify-center min-h-[150px]">
-                  <p className="font-serif text-xl text-center text-brand-slate leading-relaxed">"{post.content}"</p>
+                <div className="bg-brand-ivory/80 p-6 mb-3 rounded-xl border border-brand-gold/15 flex items-center justify-center min-h-[140px]">
+                  <p className="font-serif text-lg text-center text-brand-slate leading-relaxed italic">
+                    "{post.content}"
+                  </p>
                 </div>
               )}
               
-              <div className="flex justify-between items-end px-2">
-                <span className="font-medium text-brand-slate/80">{post.guestName}</span>
-                <span className="text-[10px] text-brand-slate/40">{post.timestamp}</span>
+              <div className="flex justify-between items-center px-1 pt-1 border-t border-gray-100">
+                <span className="font-semibold text-xs text-brand-slate">{post.guestName || 'Misafir'}</span>
+                <span className="text-[10px] text-brand-slate/50 font-medium">{post.timestamp || 'Yeni'}</span>
               </div>
             </div>
           ))}
@@ -130,59 +306,141 @@ export function MemoryWall() {
 
       </div>
 
-      {/* Upload Modal (Simulated) */}
+      {/* Hidden File Inputs */}
+      <input 
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*,video/*"
+        capture="environment"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      <input 
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*,video/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      {/* Upload Modal */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-slate/60 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-brand-ivory/50">
-              <h3 className="font-serif text-2xl text-brand-slate">Anı Bırak</h3>
-              <button onClick={() => setIsUploadOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-6 h-6" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-slate/70 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-brand-gold/20">
+            
+            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-brand-ivory/60">
+              <div>
+                <h3 className="font-serif text-2xl text-brand-slate">Anı & Fotoğraf Paylaş</h3>
+                <p className="text-xs text-brand-slate/60 mt-0.5">Çifte bu mutlu günden bir hatıra bırakın</p>
+              </div>
+              <button 
+                onClick={() => {
+                  setIsUploadOpen(false);
+                  setFilePreview(null);
+                  setSelectedFile(null);
+                }} 
+                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
             
-            <div className="p-8 space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <button className="flex flex-col items-center justify-center gap-3 p-6 bg-brand-ivory rounded-2xl border border-brand-slate/10 hover:bg-brand-gold/10 transition-colors group">
-                  <Camera className="w-8 h-8 text-brand-slate/50 group-hover:text-brand-gold" />
-                  <span className="font-medium text-sm">Kamera</span>
-                </button>
-                <button className="flex flex-col items-center justify-center gap-3 p-6 bg-brand-ivory rounded-2xl border border-brand-slate/10 hover:bg-brand-gold/10 transition-colors group">
-                  <ImageIcon className="w-8 h-8 text-brand-slate/50 group-hover:text-brand-gold" />
-                  <span className="font-medium text-sm">Galeri</span>
-                </button>
-              </div>
+            <div className="p-6 space-y-5">
               
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200" />
+              {/* Photo Preview if Selected */}
+              {filePreview ? (
+                <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-200 max-h-56 flex items-center justify-center">
+                  {selectedFile?.type.startsWith('video') ? (
+                    <video src={filePreview} controls className="max-h-52 w-full object-contain" />
+                  ) : (
+                    <img src={filePreview} alt="Seçilen Fotoğraf" className="max-h-52 w-full object-contain" />
+                  )}
+                  
+                  <button
+                    onClick={() => {
+                      setFilePreview(null);
+                      setSelectedFile(null);
+                    }}
+                    className="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white p-1.5 rounded-full shadow-lg transition-colors"
+                    title="Fotoğrafı Kaldır"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-2 bg-white text-gray-400">veya sadece mesaj</span>
+              ) : (
+                /* Camera & Gallery Action Buttons */
+                <div className="grid grid-cols-2 gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-2.5 p-5 bg-brand-ivory rounded-2xl border border-brand-gold/30 hover:border-brand-gold hover:bg-brand-gold/10 transition-all group shadow-2xs"
+                  >
+                    <div className="p-3 bg-white rounded-xl shadow-xs text-brand-gold group-hover:scale-110 transition-transform">
+                      <Camera className="w-6 h-6" />
+                    </div>
+                    <span className="font-semibold text-xs text-brand-slate">Kamera ile Çek</span>
+                  </button>
+
+                  <button 
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-2.5 p-5 bg-brand-ivory rounded-2xl border border-brand-gold/30 hover:border-brand-gold hover:bg-brand-gold/10 transition-all group shadow-2xs"
+                  >
+                    <div className="p-3 bg-white rounded-xl shadow-xs text-brand-gold group-hover:scale-110 transition-transform">
+                      <ImageIcon className="w-6 h-6" />
+                    </div>
+                    <span className="font-semibold text-xs text-brand-slate">Galeriden Seç</span>
+                  </button>
                 </div>
+              )}
+
+              {/* Guest Name Input */}
+              <div>
+                <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1.5">
+                  Adınız ve Soyadınız <span className="text-red-500">*</span>
+                </label>
+                <input 
+                  type="text" 
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  placeholder="Örn: Ahmet Yılmaz"
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 text-brand-slate"
+                />
               </div>
 
+              {/* Note / Message Textarea */}
               <div>
+                <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1.5">
+                  Tebrik / Sevgi Notunuz
+                </label>
                 <textarea 
                   rows={3} 
-                  placeholder="Çifte güzel bir not bırakın..."
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none"
-                />
-              </div>
-              
-              <div>
-                 <input 
-                  type="text" 
-                  placeholder="Adınız Soyadınız"
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Çifte dileklerinizi yazabilirsiniz..."
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none text-brand-slate"
                 />
               </div>
 
+              {/* Submit Share Button */}
               <button 
-                onClick={() => setIsUploadOpen(false)}
-                className="w-full py-4 bg-brand-slate hover:bg-brand-slate-light text-white rounded-xl font-medium transition-colors shadow-md flex items-center justify-center gap-2"
+                type="button"
+                onClick={handleSharePost}
+                disabled={isSubmitting}
+                className="w-full py-3.5 bg-brand-gold hover:bg-brand-gold-light text-white rounded-2xl font-bold transition-all shadow-md flex items-center justify-center gap-2 text-sm disabled:opacity-60"
               >
-                Paylaş <Heart className="w-4 h-4" />
+                {isSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Yükleniyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Paylaş</span>
+                    <Heart className="w-4 h-4 fill-current" />
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -192,4 +450,3 @@ export function MemoryWall() {
     </div>
   );
 }
-

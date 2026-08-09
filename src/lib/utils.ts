@@ -48,3 +48,13 @@ export function formatAudioUrl(url: string): string {
   return trimmed;
 }
 
+
+export function formatMediaUrl(url: string): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  const driveId = extractDriveId(trimmed);
+  if (driveId) {
+    return `/api/proxy-media?id=${driveId}`;
+  }
+  return trimmed;
+}

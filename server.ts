@@ -4,17 +4,36 @@ import { createServer as createViteServer } from 'vite';
 import sql from 'mssql';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import multer from 'multer';
 import { getConnection } from './db';
 import { runMigrations } from './migrate';
 
 dotenv.config();
+
+// Multer setup for local file uploads
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, 'public/uploads/');
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = file.originalname.split('.').pop() || 'tmp';
+    cb(null, 'post-' + uniqueSuffix + '.' + ext);
+  }
+});
+const upload = multer({ 
+  storage: storage,
+  limits: { fileSize: 100 * 1024 * 1024 } // 100 MB limit
+});
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
   app.use(cors());
-  app.use(express.json());
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ limit: '50mb', extended: true }));
+  app.use('/uploads', express.static('public/uploads'));
 
   // Veritabanı tablolarını ve mock verileri oluştur
   await runMigrations();
@@ -22,16 +41,13 @@ async function startServer() {
   // API Routes
   app.post('/api/login', async (req, res) => {
     try {
-      const { username, password, loginType } = req.body;
+      const { username, password } = req.body;
       const pool = await getConnection();
-      
-      const roleToMatch = loginType === 'platform' ? 'admin' : 'company';
       
       const result = await pool.request()
         .input('username', sql.NVarChar, username)
         .input('password', sql.NVarChar, password)
-        .input('role', sql.VarChar, roleToMatch)
-        .query('SELECT id, username, role FROM Users WHERE username = @username AND password = @password AND role = @role');
+        .query('SELECT id, username, role FROM Users WHERE username = @username AND password = @password');
         
       if (result.recordset.length > 0) {
         res.json({ success: true, user: result.recordset[0] });
@@ -48,7 +64,7 @@ async function startServer() {
   });
 
   // Google Drive & Audio Proxy Endpoint
-  app.get('/api/proxy-audio', async (req, res) => {
+  app.get(['/api/proxy-audio', '/api/proxy-media'], async (req, res) => {
     try {
       const { id, url: rawUrl } = req.query;
       let driveId = (id as string) || '';
@@ -68,7 +84,7 @@ async function startServer() {
       }
 
       if (!fetchUrl) {
-        return res.status(400).send('Audio URL or Drive ID required');
+        return res.status(400).send('Media URL or Drive ID required');
       }
 
       let response = await fetch(fetchUrl, {
@@ -86,16 +102,16 @@ async function startServer() {
         });
       }
 
-      const contentType = response.headers.get('content-type') || 'audio/mpeg';
-      res.setHeader('Content-Type', contentType.includes('html') ? 'audio/mpeg' : contentType);
+      const contentType = response.headers.get('content-type') || 'application/octet-stream';
+      // If it's HTML, we leave it as HTML because we don't know the exact type, but let's let the browser guess
+      res.setHeader('Content-Type', contentType.includes('html') && req.path === '/api/proxy-audio' ? 'audio/mpeg' : contentType);
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'public, max-age=3600');
-
       const arrayBuffer = await response.arrayBuffer();
       res.send(Buffer.from(arrayBuffer));
     } catch (err) {
-      console.error('Proxy audio error:', err);
-      res.status(500).send('Audio load error');
+      console.error('Proxy media error:', err);
+      res.status(500).send('Media load error');
     }
   });
 
@@ -120,27 +136,230 @@ async function startServer() {
 
   app.post('/api/posts', async (req, res) => {
     try {
-      const { guestName, type, content, weddingSlug } = req.body;
+      const { guestName, type, content, note, weddingSlug } = req.body;
       const pool = await getConnection();
       
+      const targetSlug = weddingSlug || 'umut-ayse';
       const invResult = await pool.request()
-        .input('slug', sql.VarChar, weddingSlug || 'ayse-mert')
-        .query('SELECT id FROM Invitations WHERE slug = @slug');
+        .input('slug', sql.VarChar, targetSlug)
+        .query('SELECT id, driveFolderUrl FROM Invitations WHERE slug = @slug');
         
       if (invResult.recordset.length === 0) {
         return res.status(404).json({ error: 'Davetiye bulunamadı' });
       }
       const invId = invResult.recordset[0].id;
+      const driveFolderUrl = invResult.recordset[0].driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
+
+      const finalContent = content || note || '';
+      const finalGuestName = guestName || 'Misafir';
+
+      const insertResult = await pool.request()
+        .input('invitationId', sql.Int, invId)
+        .input('guestName', sql.NVarChar, finalGuestName)
+        .input('type', sql.VarChar, type || 'image')
+        .input('content', sql.NVarChar, finalContent)
+        .input('timestamp', sql.NVarChar, 'Şimdi')
+        .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) OUTPUT INSERTED.id VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
+      
+      const newId = insertResult.recordset[0]?.id;
+
+      res.json({ 
+        success: true, 
+        id: newId, 
+        post: {
+          id: newId,
+          guestName: finalGuestName,
+          type: type || 'image',
+          content: finalContent,
+          timestamp: 'Şimdi'
+        },
+        driveFolderUrl 
+      });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/posts/upload', upload.single('file'), async (req, res) => {
+    try {
+      const { guestName, type, note, weddingSlug } = req.body;
+      const file = req.file;
+      const pool = await getConnection();
+      
+      const targetSlug = weddingSlug || 'umut-ayse';
+      const invResult = await pool.request()
+        .input('slug', sql.VarChar, targetSlug)
+        .query('SELECT id, driveFolderUrl FROM Invitations WHERE slug = @slug');
+        
+      if (invResult.recordset.length === 0) {
+        return res.status(404).json({ error: 'Davetiye bulunamadı' });
+      }
+      const invId = invResult.recordset[0].id;
+      const driveFolderUrl = invResult.recordset[0].driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
+
+      let finalContent = note || '';
+      if (file) {
+        finalContent = `/uploads/${file.filename}`;
+      }
+
+      const finalGuestName = guestName || 'Misafir';
+
+      const insertResult = await pool.request()
+        .input('invitationId', sql.Int, invId)
+        .input('guestName', sql.NVarChar, finalGuestName)
+        .input('type', sql.VarChar, type || (file?.mimetype.startsWith('video') ? 'video' : 'image'))
+        .input('content', sql.NVarChar, finalContent)
+        .input('timestamp', sql.NVarChar, 'Şimdi')
+        .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) OUTPUT INSERTED.id VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
+      
+      const newId = insertResult.recordset[0]?.id;
+
+      res.json({ 
+        success: true, 
+        id: newId, 
+        post: {
+          id: newId,
+          guestName: finalGuestName,
+          type: type || (file?.mimetype.startsWith('video') ? 'video' : 'image'),
+          content: finalContent,
+          timestamp: 'Şimdi'
+        },
+        driveFolderUrl 
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/drive/sync', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      const { weddingSlug } = req.body;
+      
+      if (!authHeader) {
+        return res.status(401).json({ error: 'Unauthorized. Google Drive access token missing.' });
+      }
+      
+      const token = authHeader.replace('Bearer ', '');
+
+      const pool = await getConnection();
+      
+      // Get the Drive Folder ID
+      const targetSlug = weddingSlug || 'umut-ayse';
+      const invResult = await pool.request()
+        .input('slug', sql.VarChar, targetSlug)
+        .query('SELECT id, driveFolderUrl FROM Invitations WHERE slug = @slug');
+        
+      if (invResult.recordset.length === 0) {
+        return res.status(404).json({ error: 'Davetiye bulunamadı' });
+      }
+      const inv = invResult.recordset[0];
+      const driveFolderUrl = inv.driveFolderUrl;
+      let driveFolderId = '';
+      if (driveFolderUrl) {
+        const idMatch = driveFolderUrl.match(/folders\/([a-zA-Z0-9_-]+)/);
+        if (idMatch) driveFolderId = idMatch[1];
+      }
+
+      // Find unsynced local files (content starts with /uploads)
+      const galleryResult = await pool.request()
+        .input('invitationId', sql.Int, inv.id)
+        .query("SELECT id, content, type FROM Gallery WHERE invitationId = @invitationId AND content LIKE '/uploads/%'");
+
+      let syncedCount = 0;
+      
+      // Require googleapis locally so we don't mess up top-level imports
+      const { google } = require('googleapis');
+      const oauth2Client = new google.auth.OAuth2();
+      oauth2Client.setCredentials({ access_token: token });
+      const drive = google.drive({ version: 'v3', auth: oauth2Client });
+      
+      for (const row of galleryResult.recordset) {
+        const localPath = path.join(process.cwd(), 'public', row.content);
+        if (!fs.existsSync(localPath)) continue;
+
+        const fileName = path.basename(localPath);
+        const mimeType = row.type === 'video' ? 'video/mp4' : 'image/jpeg';
+        
+        const metadata: any = { name: fileName };
+        if (driveFolderId) {
+          metadata.parents = [driveFolderId];
+        }
+
+        try {
+          const driveRes = await drive.files.create({
+            requestBody: metadata,
+            media: {
+              mimeType: mimeType,
+              body: fs.createReadStream(localPath),
+            },
+            fields: 'id',
+          });
+
+          if (driveRes.data.id) {
+            const driveFileId = driveRes.data.id;
+            const newDriveUrl = `https://drive.google.com/file/d/${driveFileId}/view?usp=sharing`;
+            await pool.request()
+              .input('id', sql.Int, row.id)
+              .input('content', sql.NVarChar, newDriveUrl)
+              .query('UPDATE Gallery SET content = @content WHERE id = @id');
+            
+            syncedCount++;
+          }
+        } catch (e) {
+          console.error("Drive upload failed:", e);
+        }
+      }
+
+      res.json({ success: true, syncedCount });
+    } catch (err) {
+      console.error("Sync error:", err);
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.delete('/api/posts/:id', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      const pool = await getConnection();
+      
+      const result = await pool.request()
+        .input('id', sql.Int, req.params.id)
+        .query('SELECT content FROM Gallery WHERE id = @id');
+        
+      if (result.recordset.length > 0) {
+        const content = result.recordset[0].content;
+        
+        // Delete from local filesystem if applicable
+        if (content && content.startsWith('/uploads/')) {
+           const localPath = path.join(process.cwd(), 'public', content);
+           if (fs.existsSync(localPath)) {
+               fs.unlinkSync(localPath);
+           }
+        }
+        
+        // Delete from Google Drive if applicable and auth token provided
+        if (content && authHeader && content.includes('drive.google.com/file/d/')) {
+          const match = content.match(/file\/d\/([a-zA-Z0-9_-]+)/);
+          if (match && match[1]) {
+            const driveFileId = match[1];
+            await fetch(`https://www.googleapis.com/drive/v3/files/${driveFileId}`, {
+              method: 'DELETE',
+              headers: {
+                Authorization: authHeader
+              }
+            }).catch(e => console.error("Drive delete error:", e));
+          }
+        }
+      }
 
       await pool.request()
-        .input('invitationId', sql.Int, invId)
-        .input('guestName', sql.NVarChar, guestName)
-        .input('type', sql.VarChar, type)
-        .input('content', sql.NVarChar, content)
-        .input('timestamp', sql.NVarChar, 'Şimdi')
-        .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
+        .input('id', sql.Int, req.params.id)
+        .query('DELETE FROM Gallery WHERE id = @id');
       res.json({ success: true });
     } catch (err) {
+      console.error("Delete error:", err);
       res.status(500).json({ error: (err as Error).message });
     }
   });
@@ -282,7 +501,7 @@ async function startServer() {
       const { 
         slug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -310,15 +529,16 @@ async function startServer() {
         .input('templateId', sql.VarChar, templateId || 'gokyuzu')
         .input('pin', sql.VarChar, pin || '1234')
         .input('audioUrl', sql.NVarChar, audioUrl || '')
+        .input('driveFolderUrl', sql.NVarChar, driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link')
         .query(`
           INSERT INTO Invitations (
             slug, brideName, groomName, brideParents, groomParents,
             weddingDate, location, kinaDate, kinaLocation,
-            ibanNumber, ibanHolder, templateId, pin, audioUrl
+            ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl
           ) VALUES (
             @slug, @brideName, @groomName, @brideParents, @groomParents,
             @weddingDate, @location, @kinaDate, @kinaLocation,
-            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl
+            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl, @driveFolderUrl
           )
         `);
       res.json({ success: true, message: 'Yeni davetiye veritabanına kaydedildi' });
@@ -332,7 +552,7 @@ async function startServer() {
       const { 
         newSlug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -354,6 +574,7 @@ async function startServer() {
         .input('templateId', sql.VarChar, templateId)
         .input('audioUrl', sql.NVarChar, audioUrl)
         .input('pin', sql.VarChar, pin)
+        .input('driveFolderUrl', sql.NVarChar, driveFolderUrl)
         .query(`
           UPDATE Invitations SET 
             slug = ISNULL(@newSlug, slug),
@@ -369,7 +590,8 @@ async function startServer() {
             ibanHolder = ISNULL(@ibanHolder, ibanHolder),
             templateId = ISNULL(@templateId, templateId),
             audioUrl = ISNULL(@audioUrl, audioUrl),
-            pin = ISNULL(@pin, pin)
+            pin = ISNULL(@pin, pin),
+            driveFolderUrl = ISNULL(@driveFolderUrl, driveFolderUrl)
           WHERE slug = @targetSlug
         `);
       res.json({ success: true, message: 'Davetiye verileri güncellendi ve senkronize edildi' });
