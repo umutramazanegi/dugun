@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Montserrat", sans-serif;
+  --font-serif: "Cormorant Garamond", "Playfair Display", serif;
+  --font-cormorant: "Cormorant Garamond", serif;
+  --font-montserrat: "Montserrat", sans-serif;
+  
+  --color-brand-ivory: #FAF8F5;
+  --color-brand-ivory-dark: #F0EBE1;
+  --color-brand-gold: #C5A059;
+  --color-brand-gold-light: #D4AF37;
+  --color-brand-slate: #2C302E;
+  --color-brand-slate-light: #4A504C;
+  --color-brand-sage: #8A9A86;
+  --color-brand-rose: #D8A49B;
+}
+
+@layer base {
+  body {
+    @apply bg-brand-ivory text-brand-slate font-sans antialiased selection:bg-brand-gold/30 selection:text-brand-slate;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-serif text-brand-slate;
+  }
+}
+
+/* Sky & Cloud Float Keyframe Animations */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px);
+  }
+  50% {
+    transform: translateY(-12px) translateX(8px);
+  }
+}
+
+@keyframes cloudDrift {
+  0% {
+    transform: translateX(-10%);
+  }
+  50% {
+    transform: translateX(10%);
+  }
+  100% {
+    transform: translateX(-10%);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 8s ease-in-out infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloudDrift 28s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 4s ease-in-out infinite;
+}
+
+/* Custom scrollbar for masonry/wall */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-brand-gold/30 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-brand-gold/50;
+}

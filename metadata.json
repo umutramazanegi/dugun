@@ -1,0 +1,6 @@
+{
+  "name": "Polimersoft Dijital Düğün",
+  "description": "Dijital düğün davetiyesi ve QR anı albümü platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
