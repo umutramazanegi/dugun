@@ -841,7 +841,7 @@ export function Admin() {
 
             {activeTab === 'settings' && (
               <div className="max-w-xl">
-                <h3 className="font-serif text-xl mb-6 text-brand-slate">{userRole === 'admin' ? 'Genel Platform Ayarları' : 'Davetiye Ayarları'}</h3>
+                <h3 className="font-serif text-xl mb-6 text-brand-slate">{userRole === 'admin' ? 'Genel Platform Ayarları' : 'Sistem Ayarları'}</h3>
                 {saveMessage && <div className="mb-4 p-3 bg-green-50 text-green-700 rounded border border-green-200">{saveMessage}</div>}
                 {userRole === 'admin' ? (
                   <form className="space-y-8" onSubmit={handleAdminSave}>
@@ -870,52 +870,12 @@ export function Admin() {
                       </div>
                     </div>
 
-                    <div className="bg-white p-6 rounded-xl border border-brand-slate/10 shadow-sm">
-                      <h4 className="font-serif text-lg text-brand-gold mb-4 border-b pb-2">Kullanıcı Siparişi & Davetiye Ayarları (Düzenleme)</h4>
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-brand-slate/70 mb-1">Davetiye Linki (Slug)</label>
-                          <div className="flex items-center">
-                            <span className="bg-gray-100 border border-brand-slate/10 border-r-0 rounded-l-lg px-3 py-2 text-sm text-gray-500">dugun.polimersoft.com/davetiye/</span>
-                            <input type="text" value={invitationSettings.slug} onChange={e => setInvitationSettings({...invitationSettings, slug: e.target.value})} className="flex-1 border-brand-slate/10 rounded-r-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-brand-slate/70 mb-1">Albüm Giriş PIN Kodu</label>
-                          <input type="text" value={invitationSettings.pin} onChange={e => setInvitationSettings({...invitationSettings, pin: e.target.value})} maxLength={10} className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-brand-slate/70 mb-1">Arka Plan Sesi (Audio URL)</label>
-                          <input type="url" value={invitationSettings.audioUrl} onChange={e => setInvitationSettings({...invitationSettings, audioUrl: e.target.value})} placeholder="https://ornek.com/muzik.mp3" className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                        </div>
-                      </div>
-                    </div>
-                    <button type="submit" className="bg-brand-slate hover:bg-brand-slate-light text-white px-8 py-3 rounded-lg font-medium transition-colors w-full">Tüm Ayarları Kaydet</button>
+                    <button type="submit" className="bg-brand-slate hover:bg-brand-slate-light text-white px-8 py-3 rounded-lg font-medium transition-colors w-full">Ayarları Kaydet</button>
                   </form>
                 ) : (
-                  <form className="space-y-6">
-                    <div>
-                      <label className="block text-sm font-medium text-brand-slate/70 mb-1">Gelin ve Damat İsimleri</label>
-                      <input type="text" defaultValue="Ayşe & Mert" className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-brand-slate/70 mb-1">Düğün Tarihi</label>
-                      <input type="datetime-local" className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-brand-slate/70 mb-1">Mekan Adresi (Google Maps Linki)</label>
-                      <input type="url" defaultValue="https://maps.google.com/..." className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-brand-slate/70 mb-1">Albüm Giriş PIN Kodu</label>
-                      <input type="text" defaultValue="1234" maxLength={10} className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-brand-slate/70 mb-1">Arka Plan Sesi (Audio URL)</label>
-                      <input type="url" placeholder="https://ornek.com/muzik.mp3" className="w-full border-brand-slate/10 rounded-lg shadow-sm focus:border-brand-gold focus:ring-brand-gold bg-brand-ivory px-4 py-2" />
-                    </div>
-                    <button type="button" className="bg-brand-slate hover:bg-brand-slate-light text-white px-6 py-2 rounded-lg font-medium transition-colors">Kaydet</button>
-                  </form>
+                  <div className="bg-white p-6 rounded-xl border border-brand-slate/10 shadow-sm text-sm text-brand-slate/80 leading-relaxed">
+                    Davetiye ayrıntılarını (Gelin & Damat isimleri, tarihler, mekan, IBAN vb.) düzenlemek için yukarıdaki <strong>"Kişiye Özel Davetiye Düzenleyici"</strong> sekmesini kullanabilirsiniz.
+                  </div>
                 )}
               </div>
             )}

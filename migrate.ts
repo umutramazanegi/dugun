@@ -4,7 +4,7 @@ export async function runMigrations() {
   try {
     const pool = await getConnection();
     
-    // Users (Login bilgileri)
+    // 1. Users (Login bilgileri)
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Users' and xtype='U')
       BEGIN
@@ -19,7 +19,7 @@ export async function runMigrations() {
       END
     `);
 
-    // Invitations (Davetiyeler)
+    // 2. Invitations (Davetiyeler) - Table structure creation
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Invitations' and xtype='U')
       BEGIN
@@ -28,22 +28,45 @@ export async function runMigrations() {
           slug VARCHAR(100) UNIQUE,
           brideName NVARCHAR(100),
           groomName NVARCHAR(100),
-          brideParents NVARCHAR(200),
-          groomParents NVARCHAR(200),
           weddingDate DATETIME,
           location NVARCHAR(500),
-          kinaDate NVARCHAR(200),
-          kinaLocation NVARCHAR(500),
-          ibanNumber NVARCHAR(100),
-          ibanHolder NVARCHAR(100),
-          templateId VARCHAR(50) DEFAULT 'gokyuzu',
           companyId INT,
-          pin VARCHAR(20),
-          audioUrl NVARCHAR(500),
           createdAt DATETIME DEFAULT GETDATE()
         );
-        INSERT INTO Invitations (slug, brideName, groomName, brideParents, groomParents, weddingDate, location, kinaDate, kinaLocation, ibanNumber, ibanHolder, templateId, pin, audioUrl) 
-        VALUES (
+      END
+    `);
+
+    // 3. Ensure all columns exist on Invitations table individually
+    const columns = [
+      { name: 'brideParents', type: 'NVARCHAR(200)' },
+      { name: 'groomParents', type: 'NVARCHAR(200)' },
+      { name: 'kinaDate', type: 'NVARCHAR(200)' },
+      { name: 'kinaLocation', type: 'NVARCHAR(500)' },
+      { name: 'ibanNumber', type: 'NVARCHAR(100)' },
+      { name: 'ibanHolder', type: 'NVARCHAR(100)' },
+      { name: 'templateId', type: "VARCHAR(50) DEFAULT 'gokyuzu'" },
+      { name: 'pin', type: 'VARCHAR(20)' },
+      { name: 'audioUrl', type: 'NVARCHAR(500)' }
+    ];
+
+    for (const col of columns) {
+      await pool.request().query(`
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = '${col.name}')
+        BEGIN
+          ALTER TABLE Invitations ADD ${col.name} ${col.type};
+        END
+      `);
+    }
+
+    // 4. Seed initial records into Invitations (now that all columns are guaranteed to exist)
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM Invitations WHERE slug = 'umut-ayse')
+      BEGIN
+        INSERT INTO Invitations (
+          slug, brideName, groomName, brideParents, groomParents, 
+          weddingDate, location, kinaDate, kinaLocation, 
+          ibanNumber, ibanHolder, templateId, pin, audioUrl
+        ) VALUES (
           'umut-ayse', 
           'Ayşe', 
           'Umut', 
@@ -60,30 +83,35 @@ export async function runMigrations() {
           'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3'
         );
       END
-      ELSE
+    `);
+
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM Invitations WHERE slug = 'ayse-mert')
       BEGIN
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'pin')
-            ALTER TABLE Invitations ADD pin VARCHAR(20);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'audioUrl')
-            ALTER TABLE Invitations ADD audioUrl NVARCHAR(500);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'brideParents')
-            ALTER TABLE Invitations ADD brideParents NVARCHAR(200);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'groomParents')
-            ALTER TABLE Invitations ADD groomParents NVARCHAR(200);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'kinaDate')
-            ALTER TABLE Invitations ADD kinaDate NVARCHAR(200);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'kinaLocation')
-            ALTER TABLE Invitations ADD kinaLocation NVARCHAR(500);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'ibanNumber')
-            ALTER TABLE Invitations ADD ibanNumber NVARCHAR(100);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'ibanHolder')
-            ALTER TABLE Invitations ADD ibanHolder NVARCHAR(100);
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = 'templateId')
-            ALTER TABLE Invitations ADD templateId VARCHAR(50) DEFAULT 'gokyuzu';
+        INSERT INTO Invitations (
+          slug, brideName, groomName, brideParents, groomParents, 
+          weddingDate, location, kinaDate, kinaLocation, 
+          ibanNumber, ibanHolder, templateId, pin, audioUrl
+        ) VALUES (
+          'ayse-mert', 
+          'Ayşe', 
+          'Mert', 
+          'Fatma & Ali Yılmaz', 
+          'Aysel & Hasan Demir', 
+          '2026-09-15T19:30:00', 
+          'Hayal Düğün Salonu, Beşiktaş / İstanbul', 
+          '14 Eylül 2026 - 19:00', 
+          'Lale Sultan Kına Salonu, Beşiktaş / İstanbul', 
+          'TR12 0006 2000 0000 0000 0000 00', 
+          'Mert Yılmaz', 
+          'gokyuzu', 
+          '1234',
+          'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3'
+        );
       END
     `);
 
-    // Guests (Misafirler / LCV)
+    // 5. Guests (Misafirler / LCV)
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Guests' and xtype='U')
       BEGIN
@@ -96,8 +124,14 @@ export async function runMigrations() {
           status NVARCHAR(50),
           createdAt DATETIME DEFAULT GETDATE()
         );
+      END
+    `);
+
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM Guests)
+      BEGIN
         DECLARE @InvId INT;
-        SELECT @InvId = id FROM Invitations WHERE slug = 'ayse-mert';
+        SELECT TOP 1 @InvId = id FROM Invitations ORDER BY id ASC;
         IF @InvId IS NOT NULL
         BEGIN
           INSERT INTO Guests (invitationId, name, guestCount, notes, status) VALUES (@InvId, 'Ahmet Yılmaz', 2, 'Vegan menü rica ediyoruz.', 'onaylandi');
@@ -107,7 +141,7 @@ export async function runMigrations() {
       END
     `);
 
-    // Gallery (Anı Duvarı / Fotoğraf-Video)
+    // 6. Gallery (Anı Duvarı / Fotoğraf-Video)
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Gallery' and xtype='U')
       BEGIN
@@ -120,8 +154,14 @@ export async function runMigrations() {
           timestamp NVARCHAR(50),
           createdAt DATETIME DEFAULT GETDATE()
         );
+      END
+    `);
+
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM Gallery)
+      BEGIN
         DECLARE @InvId2 INT;
-        SELECT @InvId2 = id FROM Invitations WHERE slug = 'ayse-mert';
+        SELECT TOP 1 @InvId2 = id FROM Invitations ORDER BY id ASC;
         IF @InvId2 IS NOT NULL
         BEGIN
           INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) VALUES (@InvId2, 'Canan Teyze', 'text', 'Canım çocuklarım, bir ömür mutluluklar!', 'Şimdi');
@@ -130,7 +170,7 @@ export async function runMigrations() {
       END
     `);
 
-    // Orders (Siparişler)
+    // 7. Orders (Siparişler)
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Orders' and xtype='U')
       BEGIN
@@ -146,7 +186,7 @@ export async function runMigrations() {
       END
     `);
 
-    // Platform Settings
+    // 8. Platform Settings
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='PlatformSettings' and xtype='U')
       BEGIN
@@ -168,3 +208,4 @@ export async function runMigrations() {
     console.error('Migration failed:', err);
   }
 }
+
