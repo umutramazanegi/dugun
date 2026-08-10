@@ -25,13 +25,17 @@ export interface InvitationRecord {
   pin?: string;
   audioUrl?: string;
   openingVideoUrl?: string;
+  heroPhotoUrl?: string;
+  galleryUrls?: string;
+  email?: string;
   driveFolderUrl?: string;
 }
 
 export function Admin() {
   const [activeTab, setActiveTab] = useState<'invitations' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>('invitations');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [userRole, setUserRole] = useState<'admin' | 'company' | null>(null);
+  const [userRole, setUserRole] = useState<'admin' | 'company' | 'couple' | null>(null);
+  const [rsvpList, setRsvpList] = useState<any[]>([]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [captchaVerified, setCaptchaVerified] = useState(false);
@@ -174,6 +178,16 @@ export function Admin() {
       .catch(err => console.error(err));
   };
 
+  const fetchRsvps = (slugToFetch?: string) => {
+    const target = slugToFetch || editingSlug || formRecord.slug || 'umut-ayse';
+    fetch(`/api/rsvp/${target}`)
+      .then(res => res.ok ? res.json() : [])
+      .then(data => {
+        if (Array.isArray(data)) setRsvpList(data);
+      })
+      .catch(() => {});
+  };
+
   const selectInvitationForEdit = (item: InvitationRecord) => {
     setIsCreatingNew(false);
     setEditingSlug(item.slug);
@@ -197,8 +211,13 @@ export function Admin() {
       pin: item.pin || '1234',
       audioUrl: item.audioUrl || '',
       openingVideoUrl: item.openingVideoUrl || '',
+      heroPhotoUrl: item.heroPhotoUrl || '',
+      galleryUrls: item.galleryUrls || '',
+      email: item.email || '',
       driveFolderUrl: item.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'
     });
+
+    fetchRsvps(item.slug);
   };
 
   const handleStartNewInvitation = () => {
@@ -219,7 +238,10 @@ export function Admin() {
       templateId: 'gokyuzu',
       pin: '1234',
       audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3',
-      openingVideoUrl: ''
+      openingVideoUrl: '',
+      heroPhotoUrl: '',
+      galleryUrls: '',
+      email: ''
     });
   };
 
@@ -330,7 +352,18 @@ export function Admin() {
       if (data.success) {
         setIsLoggedIn(true);
         setUserRole(data.user.role);
-        setActiveTab(data.user.role === 'admin' ? 'invitations' : 'wall');
+        if (data.user.role === 'couple') {
+          setActiveTab('rsvps');
+          setEditingSlug(data.user.slug);
+          fetch(`/api/invitations/${data.user.slug}`)
+            .then(res => res.json())
+            .then(inv => {
+              if (inv && inv.slug) selectInvitationForEdit(inv);
+            }).catch(() => {});
+          fetchRsvps(data.user.slug);
+        } else {
+          setActiveTab(data.user.role === 'admin' ? 'invitations' : 'wall');
+        }
       } else {
         setErrorMsg(data.error || data.message || 'Geçersiz kullanıcı adı veya şifre');
       }
@@ -467,21 +500,21 @@ export function Admin() {
 
           {/* Tabs */}
           <div className="flex border-b border-gray-200 overflow-x-auto bg-gray-50/50">
-            {userRole === 'admin' && (
+            {(userRole === 'admin' || userRole === 'couple') && (
               <button 
                 onClick={() => setActiveTab('invitations')}
                 className={`flex items-center gap-2 px-6 py-4 font-semibold text-sm transition-colors whitespace-nowrap ${activeTab === 'invitations' ? 'text-brand-gold border-b-2 border-brand-gold bg-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
               >
-                <Sparkles className="w-4 h-4 text-brand-gold" /> Kişiye Özel Davetiye Düzenleyici
+                <Sparkles className="w-4 h-4 text-brand-gold" /> {userRole === 'couple' ? 'Davetiye Görsel & Bilgi Düzenleyici' : 'Kişiye Özel Davetiye Düzenleyici'}
               </button>
             )}
-            {(userRole === 'company' || userRole === 'admin') && (
+            {(userRole === 'company' || userRole === 'admin' || userRole === 'couple') && (
               <>
                 <button 
                   onClick={() => setActiveTab('rsvps')}
                   className={`flex items-center gap-2 px-6 py-4 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'rsvps' ? 'text-brand-gold border-b-2 border-brand-gold bg-white' : 'text-gray-500 hover:text-gray-800'}`}
                 >
-                  <Users className="w-4 h-4" /> Misafir Listesi (RSVP)
+                  <Users className="w-4 h-4" /> Misafir Listesi (RSVP / Katılımlar)
                 </button>
                 <button 
                   onClick={() => setActiveTab('wall')}
@@ -513,25 +546,27 @@ export function Admin() {
           <div className="p-6 sm:p-8">
 
             {/* TAB 1: CUSTOMER INVITATIONS EDITOR */}
-            {activeTab === 'invitations' && userRole === 'admin' && (
+            {activeTab === 'invitations' && (userRole === 'admin' || userRole === 'couple') && (
               <div className="space-y-8">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-5">
                   <div>
                     <h3 className="font-serif text-2xl text-brand-slate flex items-center gap-2">
                       <Sparkles className="w-6 h-6 text-brand-gold" />
-                      Müşteriye Özel Davetiye & Şablon Düzenleyici
+                      {userRole === 'couple' ? 'Davetiye Bilgileri & Görsel Ayarlarınız' : 'Müşteriye Özel Davetiye & Şablon Düzenleyici'}
                     </h3>
                     <p className="text-sm text-brand-slate/60 font-light mt-1">
-                      Müşterinizin seçtiği şablonu, gelin/damat ve aile isimlerini, düğün/kına tarihlerini ve IBAN bilgilerini veritabanında düzenleyin ve senkronize edin.
+                      {userRole === 'couple' ? 'Davetiyenizde görünecek gelin/damat isimleri, düğün/kına detayları, Google Drive fotoğrafları ve müzik tercihinizi düzenleyebilirsiniz.' : 'Müşterinizin seçtiği şablonu, gelin/damat ve aile isimlerini, düğün/kına tarihlerini ve IBAN bilgilerini veritabanında düzenleyin ve senkronize edin.'}
                     </p>
                   </div>
 
-                  <button
-                    onClick={handleStartNewInvitation}
-                    className="bg-brand-gold hover:bg-brand-gold-light text-white px-5 py-2.5 rounded-xl font-medium text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0"
-                  >
-                    <Plus className="w-4 h-4" /> Yeni Davetiye Oluştur
-                  </button>
+                  {userRole === 'admin' && (
+                    <button
+                      onClick={handleStartNewInvitation}
+                      className="bg-brand-gold hover:bg-brand-gold-light text-white px-5 py-2.5 rounded-xl font-medium text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0"
+                    >
+                      <Plus className="w-4 h-4" /> Yeni Davetiye Oluştur
+                    </button>
+                  )}
                 </div>
 
                 {saveMessage && (
@@ -543,57 +578,59 @@ export function Admin() {
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                   
-                  {/* LEFT: INVITATIONS SELECTOR LIST */}
-                  <div className="lg:col-span-4 bg-brand-ivory/50 rounded-2xl p-5 border border-brand-slate/10 space-y-4">
-                    <h4 className="font-serif text-base text-brand-slate font-semibold flex items-center justify-between">
-                      <span>Müşteri Davetiyeleri ({invitationsList.length})</span>
-                      <button onClick={fetchInvitations} className="text-xs text-brand-gold hover:underline">Yenile</button>
-                    </h4>
+                  {/* LEFT: INVITATIONS SELECTOR LIST (ONLY FOR ADMIN) */}
+                  {userRole === 'admin' && (
+                    <div className="lg:col-span-4 bg-brand-ivory/50 rounded-2xl p-5 border border-brand-slate/10 space-y-4">
+                      <h4 className="font-serif text-base text-brand-slate font-semibold flex items-center justify-between">
+                        <span>Müşteri Davetiyeleri ({invitationsList.length})</span>
+                        <button onClick={fetchInvitations} className="text-xs text-brand-gold hover:underline">Yenile</button>
+                      </h4>
 
-                    <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                      {invitationsList.map(inv => {
-                        const isSelected = editingSlug === inv.slug && !isCreatingNew;
-                        return (
-                          <div
-                            key={inv.slug}
-                            onClick={() => selectInvitationForEdit(inv)}
-                            className={`p-4 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-white border-brand-gold shadow-md ring-2 ring-brand-gold/20' : 'bg-white/80 hover:bg-white border-brand-slate/10 hover:border-brand-gold/40'}`}
-                          >
-                            <div className="flex justify-between items-start gap-2 mb-1">
-                              <h5 className="font-serif text-base font-bold text-brand-slate truncate">
-                                {inv.brideName || 'Gelin'} & {inv.groomName || 'Damat'}
-                              </h5>
-                              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-brand-gold/15 text-brand-gold shrink-0">
-                                {inv.templateId || 'gokyuzu'}
-                              </span>
-                            </div>
+                      <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                        {invitationsList.map(inv => {
+                          const isSelected = editingSlug === inv.slug && !isCreatingNew;
+                          return (
+                            <div
+                              key={inv.slug}
+                              onClick={() => selectInvitationForEdit(inv)}
+                              className={`p-4 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-white border-brand-gold shadow-md ring-2 ring-brand-gold/20' : 'bg-white/80 hover:bg-white border-brand-slate/10 hover:border-brand-gold/40'}`}
+                            >
+                              <div className="flex justify-between items-start gap-2 mb-1">
+                                <h5 className="font-serif text-base font-bold text-brand-slate truncate">
+                                  {inv.brideName || 'Gelin'} & {inv.groomName || 'Damat'}
+                                </h5>
+                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-brand-gold/15 text-brand-gold shrink-0">
+                                  {inv.templateId || 'gokyuzu'}
+                                </span>
+                              </div>
 
-                            <p className="text-xs text-brand-slate/60 font-mono truncate mb-3">
-                              dugun.polimersoft.com/davetiye/{inv.slug}
-                            </p>
+                              <p className="text-xs text-brand-slate/60 font-mono truncate mb-3">
+                                dugun.polimersoft.com/davetiye/{inv.slug}
+                              </p>
 
-                            <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                              <span className="text-brand-slate/50">
-                                {inv.weddingDate ? new Date(inv.weddingDate).toLocaleDateString('tr-TR') : 'Tarih belirtilmedi'}
-                              </span>
-                              <div className="flex items-center gap-2 text-brand-gold font-medium">
-                                <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                              <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
+                                <span className="text-brand-slate/50">
+                                  {inv.weddingDate ? new Date(inv.weddingDate).toLocaleDateString('tr-TR') : 'Tarih belirtilmedi'}
+                                </span>
+                                <div className="flex items-center gap-2 text-brand-gold font-medium">
+                                  <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
 
-                      {invitationsList.length === 0 && (
-                        <div className="text-center py-8 text-brand-slate/50 text-xs italic">
-                          Henüz kayıtlı davetiye bulunmuyor.
-                        </div>
-                      )}
+                        {invitationsList.length === 0 && (
+                          <div className="text-center py-8 text-brand-slate/50 text-xs italic">
+                            Henüz kayıtlı davetiye bulunmuyor.
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* RIGHT: PERSONALIZED EDITING FORM */}
-                  <div className="lg:col-span-8 bg-white rounded-2xl p-6 sm:p-8 border border-brand-slate/10 shadow-sm">
+                  <div className={`${userRole === 'admin' ? 'lg:col-span-8' : 'lg:col-span-12'} bg-white rounded-2xl p-6 sm:p-8 border border-brand-slate/10 shadow-sm`}>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 mb-6">
                       <div>
                         <span className="text-xs font-bold text-brand-gold uppercase tracking-widest block mb-1">
@@ -946,11 +983,71 @@ export function Admin() {
                         </div>
                       </div>
 
+                      {/* CARD 5.5: DAVETİYE FOTOĞRAFLARI (GOOGLE DRIVE) & BİLDİRİM E-POSTASI */}
+                      <div className="bg-brand-ivory/30 p-5 rounded-2xl border border-brand-slate/10 space-y-4">
+                        <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center gap-2 border-b border-brand-slate/10 pb-2">
+                          <ImageIcon className="w-4 h-4 text-brand-gold" /> 6. Davetiye Fotoğrafları (Google Drive) & E-Posta Bilgisi
+                        </h5>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* HERO PHOTO URL */}
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Gelin & Damat Ana Kapak Görseli (Google Drive Linki veya Doğrudan Resim URL)
+                            </label>
+                            <input
+                              type="text"
+                              value={formRecord.heroPhotoUrl || ''}
+                              onChange={e => setFormRecord({ ...formRecord, heroPhotoUrl: e.target.value })}
+                              placeholder="Örn: https://drive.google.com/file/d/1o3dd7gsUOuxDP339yhzIBE6vhauxiOXZ/view VEYA https://images.unsplash.com/photo-..."
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                            />
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              * Google Drive paylaşım linklerini otomatik olarak doğrudan davetiye kapağında gösterilecek formata dönüştürürüz.
+                            </p>
+                          </div>
+
+                          {/* GALLERY URLS */}
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Fotoğraf Galerisi Görselleri (Her Satıra 1 Google Drive / Resim Linki)
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={formRecord.galleryUrls || ''}
+                              onChange={e => setFormRecord({ ...formRecord, galleryUrls: e.target.value })}
+                              placeholder="https://drive.google.com/file/d/1.../view&#10;https://drive.google.com/file/d/2.../view"
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm font-mono focus:border-brand-gold focus:outline-none"
+                            />
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              Birden fazla fotoğraf eklemek için linkleri alt alta yapıştırın.
+                            </p>
+                          </div>
+
+                          {/* EMAIL */}
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Müşteri E-Posta Adresi (RSVP / LCV Bildirimleri İçin)
+                            </label>
+                            <input
+                              type="email"
+                              value={formRecord.email || ''}
+                              onChange={e => setFormRecord({ ...formRecord, email: e.target.value })}
+                              placeholder="Örn: gelin.damat@gmail.com"
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                            />
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              * Misafir katılım bildirimleri (RSVP) bu e-posta adresiyle eşleşir ve yönetim panelinde listelenir.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
                       {/* CARD 6: SEÇİLİ QR EL KARTI & BASKI ÜRETİMİ */}
                       <div className="bg-brand-ivory/40 p-5 rounded-2xl border border-brand-gold/30 space-y-4">
                         <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center justify-between border-b border-brand-slate/10 pb-2">
                           <span className="flex items-center gap-2">
-                            <QrCode className="w-4 h-4 text-brand-gold" /> 6. Müşteri QR El Kartı Modeli & Karekod Hedef Bağlantısı
+                            <QrCode className="w-4 h-4 text-brand-gold" /> 7. Müşteri QR El Kartı Modeli & Karekod Hedef Bağlantısı
                           </span>
                           <span className="text-xs font-semibold text-brand-gold bg-brand-gold/10 px-2.5 py-1 rounded-full border border-brand-gold/20">
                             Fiziksel Baskı & PDF
@@ -1070,42 +1167,102 @@ export function Admin() {
               </div>
             )}
 
-            {activeTab === 'rsvps' && (userRole === 'company' || userRole === 'admin') && (
-              <div>
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="font-serif text-xl text-brand-slate">Onaylanan Katılımlar</h3>
-                  <span className="bg-brand-sage/10 text-brand-sage px-3 py-1 rounded-full text-xs font-bold">Toplam: 145 Kişi</span>
+            {activeTab === 'rsvps' && (userRole === 'company' || userRole === 'admin' || userRole === 'couple') && (
+              <div className="space-y-6">
+                {/* Share Link Banner */}
+                <div className="p-5 bg-gradient-to-r from-brand-ivory to-amber-50 rounded-2xl border border-brand-gold/30 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
+                  <div>
+                    <h4 className="font-serif text-lg font-bold text-brand-slate flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-brand-gold" /> Müşteri / Çift Davetiye Web Adresi
+                    </h4>
+                    <p className="text-xs text-brand-slate/70 mt-1 font-mono">
+                      https://dugun.polimersoft.com/davetiye/{editingSlug || formRecord.slug}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`https://dugun.polimersoft.com/davetiye/${editingSlug || formRecord.slug}`);
+                        alert('Davetiye linki panoya kopyalandı!');
+                      }}
+                      className="flex-1 sm:flex-none px-4 py-2.5 bg-white border border-brand-slate/20 hover:border-brand-gold rounded-xl text-xs font-bold text-brand-slate transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <span>Linki Kopyala</span>
+                    </button>
+                    <a
+                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Düğün Davetiyemiz: https://dugun.polimersoft.com/davetiye/${editingSlug || formRecord.slug}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <span>WhatsApp'ta Paylaş</span>
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div>
+                    <h3 className="font-serif text-2xl text-brand-slate">Katılım Bildirimleri (RSVP Mesajları)</h3>
+                    <p className="text-xs text-brand-slate/60 mt-0.5">Davetiyeniz üzerinden iletilen katılım yanıtları ve misafir dilekleri.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => fetchRsvps(editingSlug || formRecord.slug)} className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-brand-slate rounded-lg text-xs font-medium flex items-center gap-1.5">
+                      <RefreshCw className="w-3.5 h-3.5" /> Yenile
+                    </button>
+                    <span className="bg-brand-gold/15 text-brand-gold px-3 py-1.5 rounded-xl text-xs font-bold border border-brand-gold/30">
+                      Toplam Katılan: {rsvpList.filter(item => item.status !== 'attending_no' && item.status !== 'katilamayacak').reduce((sum, item) => sum + (Number(item.guestCount) || 1), 0)} Kişi
+                    </span>
+                  </div>
                 </div>
                 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto bg-white rounded-2xl border border-brand-slate/10 shadow-sm">
                   <table className="w-full text-left text-sm text-brand-slate/80">
-                    <thead className="text-xs uppercase bg-brand-ivory text-brand-slate/60">
+                    <thead className="text-xs uppercase bg-brand-ivory text-brand-slate/60 border-b border-brand-slate/10">
                       <tr>
-                        <th className="px-4 py-3 rounded-tl-lg">İsim</th>
-                        <th className="px-4 py-3">Kişi Sayısı</th>
-                        <th className="px-4 py-3">Not</th>
-                        <th className="px-4 py-3 rounded-tr-lg">Tarih</th>
+                        <th className="px-5 py-3.5 font-bold">Misafir / İsim</th>
+                        <th className="px-5 py-3.5 font-bold">Katılım Durumu</th>
+                        <th className="px-5 py-3.5 font-bold">Gelecek Kişi Sayısı</th>
+                        <th className="px-5 py-3.5 font-bold">Özel Not / Dilek</th>
+                        <th className="px-5 py-3.5 font-bold">Tarih</th>
                       </tr>
                     </thead>
-                    <tbody>
-                      <tr className="border-b border-brand-slate/5">
-                        <td className="px-4 py-4 font-medium text-brand-slate">Ahmet Yılmaz</td>
-                        <td className="px-4 py-4">2</td>
-                        <td className="px-4 py-4 text-brand-slate/60">Vegan menü rica ediyoruz.</td>
-                        <td className="px-4 py-4">Bugün</td>
-                      </tr>
-                      <tr className="border-b border-brand-slate/5">
-                        <td className="px-4 py-4 font-medium text-brand-slate">Selin Kaya</td>
-                        <td className="px-4 py-4">1</td>
-                        <td className="px-4 py-4 text-brand-slate/60">-</td>
-                        <td className="px-4 py-4">Dün</td>
-                      </tr>
-                      <tr className="bg-brand-rose/5">
-                        <td className="px-4 py-4 font-medium text-brand-slate line-through">Mehmet Demir</td>
-                        <td className="px-4 py-4">0 (Katılamıyor)</td>
-                        <td className="px-4 py-4 text-brand-slate/60">Yurtdışında olacağım, mutluluklar.</td>
-                        <td className="px-4 py-4">3 gün önce</td>
-                      </tr>
+                    <tbody className="divide-y divide-gray-100">
+                      {rsvpList.length > 0 ? (
+                        rsvpList.map((rsvp: any) => {
+                          const isAttending = rsvp.status === 'attending_yes' || rsvp.status === 'katilacak' || rsvp.status === 'evet' || !rsvp.status;
+                          return (
+                            <tr key={rsvp.id || Math.random()} className={!isAttending ? 'bg-rose-50/40' : 'hover:bg-gray-50/60'}>
+                              <td className="px-5 py-4 font-bold text-brand-slate">
+                                <div className="flex items-center gap-2">
+                                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isAttending ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+                                  <span className={!isAttending ? 'line-through text-brand-slate/60' : ''}>{rsvp.name}</span>
+                                </div>
+                              </td>
+                              <td className="px-5 py-4">
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${isAttending ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                  {isAttending ? '✓ Katılıyor' : '✕ Katılamıyor'}
+                                </span>
+                              </td>
+                              <td className="px-5 py-4 font-semibold text-brand-slate">
+                                {isAttending ? `${rsvp.guestCount || 1} Kişi` : '0 Kişi'}
+                              </td>
+                              <td className="px-5 py-4 text-brand-slate/70 italic">
+                                {rsvp.notes || '-'}
+                              </td>
+                              <td className="px-5 py-4 text-xs text-brand-slate/50">
+                                {rsvp.createdAt ? new Date(rsvp.createdAt).toLocaleString('tr-TR') : 'Bugün'}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="text-center py-12 text-brand-slate/50 text-sm">
+                            Henüz katılım bildirimi (RSVP) bulunmuyor. Misafirleriniz davetiye sayfasından katılım bildirdiğinde burada anında görüntülenecektir.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>

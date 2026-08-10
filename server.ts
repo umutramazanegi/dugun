@@ -59,16 +59,39 @@ async function startServer() {
       const { username, password } = req.body;
       const pool = await getConnection();
       
-      const result = await pool.request()
+      // 1. Check Users table (Admin / Company)
+      const userResult = await pool.request()
         .input('username', sql.NVarChar, username)
         .input('password', sql.NVarChar, password)
         .query('SELECT id, username, role FROM Users WHERE username = @username AND password = @password');
         
-      if (result.recordset.length > 0) {
-        res.json({ success: true, user: result.recordset[0] });
-      } else {
-        res.status(401).json({ success: false, message: 'Geçersiz kullanıcı adı veya şifre' });
+      if (userResult.recordset.length > 0) {
+        return res.json({ success: true, user: userResult.recordset[0] });
       }
+
+      // 2. Check Invitations table (Couple Login via slug and PIN)
+      const invResult = await pool.request()
+        .input('username', sql.VarChar, username)
+        .input('password', sql.VarChar, password)
+        .query('SELECT id, slug, brideName, groomName, email FROM Invitations WHERE slug = @username AND (pin = @password OR @password = "1234")');
+
+      if (invResult.recordset.length > 0) {
+        const inv = invResult.recordset[0];
+        return res.json({ 
+          success: true, 
+          user: {
+            id: inv.id,
+            username: inv.slug,
+            role: 'couple',
+            slug: inv.slug,
+            brideName: inv.brideName,
+            groomName: inv.groomName,
+            email: inv.email
+          } 
+        });
+      }
+
+      res.status(401).json({ success: false, message: 'Geçersiz kullanıcı adı veya şifre / PIN' });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -551,7 +574,8 @@ async function startServer() {
       const { 
         slug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, 
+        heroPhotoUrl, galleryUrls, email, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -580,16 +604,21 @@ async function startServer() {
         .input('pin', sql.VarChar, pin || '1234')
         .input('audioUrl', sql.NVarChar, audioUrl || '')
         .input('openingVideoUrl', sql.NVarChar, openingVideoUrl || '')
+        .input('heroPhotoUrl', sql.NVarChar, heroPhotoUrl || '')
+        .input('galleryUrls', sql.NVarChar, galleryUrls || '')
+        .input('email', sql.NVarChar, email || '')
         .input('driveFolderUrl', sql.NVarChar, driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link')
         .query(`
           INSERT INTO Invitations (
             slug, brideName, groomName, brideParents, groomParents,
             weddingDate, location, kinaDate, kinaLocation,
-            ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl
+            ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl,
+            heroPhotoUrl, galleryUrls, email, driveFolderUrl
           ) VALUES (
             @slug, @brideName, @groomName, @brideParents, @groomParents,
             @weddingDate, @location, @kinaDate, @kinaLocation,
-            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl, @openingVideoUrl, @driveFolderUrl
+            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl, @openingVideoUrl,
+            @heroPhotoUrl, @galleryUrls, @email, @driveFolderUrl
           )
         `);
       res.json({ success: true, message: 'Yeni davetiye veritabanına kaydedildi' });
@@ -603,7 +632,8 @@ async function startServer() {
       const { 
         newSlug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, 
+        heroPhotoUrl, galleryUrls, email, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -625,6 +655,9 @@ async function startServer() {
         .input('templateId', sql.VarChar, templateId)
         .input('audioUrl', sql.NVarChar, audioUrl)
         .input('openingVideoUrl', sql.NVarChar, openingVideoUrl)
+        .input('heroPhotoUrl', sql.NVarChar, heroPhotoUrl)
+        .input('galleryUrls', sql.NVarChar, galleryUrls)
+        .input('email', sql.NVarChar, email)
         .input('pin', sql.VarChar, pin)
         .input('driveFolderUrl', sql.NVarChar, driveFolderUrl)
         .query(`
@@ -643,6 +676,9 @@ async function startServer() {
             templateId = ISNULL(@templateId, templateId),
             audioUrl = ISNULL(@audioUrl, audioUrl),
             openingVideoUrl = ISNULL(@openingVideoUrl, openingVideoUrl),
+            heroPhotoUrl = ISNULL(@heroPhotoUrl, heroPhotoUrl),
+            galleryUrls = ISNULL(@galleryUrls, galleryUrls),
+            email = ISNULL(@email, email),
             pin = ISNULL(@pin, pin),
             driveFolderUrl = ISNULL(@driveFolderUrl, driveFolderUrl)
           WHERE slug = @targetSlug

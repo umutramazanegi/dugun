@@ -8,7 +8,7 @@ import {
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { defaultWeddingConfigs, type WeddingConfig } from "../data/weddingConfigs";
-import { formatAudioUrl } from "../lib/utils";
+import { formatAudioUrl, formatMediaUrl } from "../lib/utils";
 import { getSchemaConfig, schemaRegistry } from "../schemas/registry";
 import { ThemeInjector } from "../schemas/ThemeInjector";
 import { ThemeBackground } from "../components/ThemeBackground";
@@ -74,6 +74,19 @@ export function Invitation() {
             } catch {}
           }
 
+          let customGallery = baseConfig.gallery;
+          if (data.galleryUrls && typeof data.galleryUrls === 'string' && data.galleryUrls.trim().length > 0) {
+            const lines = data.galleryUrls.split(/[\n,]+/).map((s: string) => s.trim()).filter(Boolean);
+            if (lines.length > 0) {
+              customGallery = lines.map((url: string, idx: number) => ({
+                id: `custom-g-${idx}`,
+                url: formatMediaUrl(url),
+                caption: `${data.brideName || baseConfig.brideName} & ${data.groomName || baseConfig.groomName}`,
+                aspectRatio: idx % 3 === 0 ? 'tall' : 'square'
+              }));
+            }
+          }
+
           setConfig({
             ...baseConfig,
             slug: data.slug || activeSlug,
@@ -92,6 +105,8 @@ export function Invitation() {
             ibanHolder: data.ibanHolder !== undefined && data.ibanHolder !== null ? data.ibanHolder : (baseConfig.ibanHolder || ""),
             audioUrl: data.audioUrl !== undefined ? data.audioUrl : baseConfig.audioUrl,
             openingVideoUrl: data.openingVideoUrl !== undefined ? data.openingVideoUrl : baseConfig.openingVideoUrl,
+            heroPhotoUrl: data.heroPhotoUrl ? formatMediaUrl(data.heroPhotoUrl) : baseConfig.heroPhotoUrl,
+            gallery: customGallery,
             templateId: data.templateId || baseConfig.templateId || activeSlug
           });
         }
@@ -213,41 +228,41 @@ export function Invitation() {
         />
       )}
 
-      {/* TOP HEADER STICKY BAR */}
-      <div className="sticky top-0 z-40 bg-black/80 backdrop-blur-md text-white px-4 py-3 flex items-center justify-between shadow-lg text-xs sm:text-sm border-b border-white/10">
-        <Link to="/sablonlar" className="flex items-center gap-1.5 text-white/80 hover:text-white transition-colors font-medium">
-          <ArrowLeft className="w-4 h-4" /> Tüm Şablonlar
-        </Link>
+      {/* TOP HEADER STICKY BAR (Only shown in preview mode) */}
+      {isPreviewMode && (
+        <div className="sticky top-0 z-40 bg-black/80 backdrop-blur-md text-white px-4 py-3 flex items-center justify-between shadow-lg text-xs sm:text-sm border-b border-white/10">
+          <Link to="/sablonlar" className="flex items-center gap-1.5 text-white/80 hover:text-white transition-colors font-medium">
+            <ArrowLeft className="w-4 h-4" /> Tüm Şablonlar
+          </Link>
 
-        <div className="flex items-center gap-2">
-          <span className="font-serif tracking-wider font-semibold text-amber-300 hidden sm:inline">
-            Şablon: {schemaConfig.name}
-          </span>
-          {isPreviewMode && (
+          <div className="flex items-center gap-2">
+            <span className="font-serif tracking-wider font-semibold text-amber-300 hidden sm:inline">
+              Şablon: {schemaConfig.name}
+            </span>
             <span className="bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
               Ön İzleme Modu
             </span>
-          )}
-        </div>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <button 
-            type="button" 
-            onClick={() => setEnvelopeOpened(false)}
-            className="text-white/80 hover:text-white text-xs flex items-center gap-1 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full transition-all"
-            title="Zarfı Yeniden Göster"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> <span className="hidden md:inline">Zarfı Aç</span>
-          </button>
-          
-          <Link 
-            to={`/siparis?sablon=${schemaConfig.id}`} 
-            className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-1.5 rounded-full font-bold text-xs uppercase tracking-wider transition-all transform hover:scale-105 shadow-md flex items-center gap-1"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Şablonu Seç
-          </Link>
+          <div className="flex items-center gap-2">
+            <button 
+              type="button" 
+              onClick={() => setEnvelopeOpened(false)}
+              className="text-white/80 hover:text-white text-xs flex items-center gap-1 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full transition-all"
+              title="Zarfı Yeniden Göster"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> <span className="hidden md:inline">Zarfı Aç</span>
+            </button>
+            
+            <Link 
+              to={`/siparis?sablon=${schemaConfig.id}`} 
+              className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-1.5 rounded-full font-bold text-xs uppercase tracking-wider transition-all transform hover:scale-105 shadow-md flex items-center gap-1"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Şablonu Seç
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* FLOATING AUDIO CONTROLLER */}
       {config.audioUrl && (

@@ -48,6 +48,9 @@ export async function runMigrations() {
       { name: 'pin', type: 'VARCHAR(20)' },
       { name: 'audioUrl', type: 'NVARCHAR(500)' },
       { name: 'openingVideoUrl', type: 'NVARCHAR(500)' },
+      { name: 'heroPhotoUrl', type: 'NVARCHAR(500)' },
+      { name: 'galleryUrls', type: 'NVARCHAR(MAX)' },
+      { name: 'email', type: 'NVARCHAR(200)' },
       { name: 'driveFolderUrl', type: "NVARCHAR(500) DEFAULT 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'" }
     ];
 
