@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { templates } from "../data/mockData";
 import { handCardModels, HandCardModel } from "../data/handCardModels";
 import { HandCardRenderer } from "../components/HandCardRenderer";
 import { HandCardPrintModal } from "../components/HandCardPrintModal";
+import { SchemaPreviewCard } from "../components/SchemaPreviewCard";
+import { getSchemaConfig } from "../schemas/registry";
 import { Eye, CheckCircle, Sparkles, QrCode, Layers, Check } from "lucide-react";
 
 export function Templates() {
+  const navigate = useNavigate();
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>("kus-civiltisi");
   const [mainTab, setMainTab] = useState<'digital' | 'cards'>('digital');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
   
@@ -81,62 +85,27 @@ export function Templates() {
               ))}
             </div>
 
-            {/* Templates Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-              {filteredTemplates.map(template => (
-                <div key={template.id} className="group bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-brand-slate/10 flex flex-col justify-between">
-                  <div>
-                    <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
-                      <img 
-                        src={template.imgUrl} 
-                        alt={template.name}
-                        className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700 ease-out"
-                      />
-                      {/* Category Badge */}
-                      <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-semibold text-brand-slate shadow-sm">
-                        {template.category}
-                      </div>
+            {/* Templates Grid with Real Isolated Theme Previews */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
+              {filteredTemplates.map(template => {
+                const schemaConfig = getSchemaConfig(template.id);
+                const isSelected = selectedTemplateId === template.id;
 
-                      {/* Desktop Hover Quick Action Overlay */}
-                      <div className="absolute inset-0 bg-brand-slate/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center gap-3 p-4 backdrop-blur-sm">
-                        <Link 
-                          to={`/davetiye/${template.id}`} 
-                          className="w-full max-w-[180px] py-2.5 px-4 rounded-full bg-white text-brand-slate hover:bg-brand-gold hover:text-white font-medium text-xs uppercase tracking-wider text-center transition-all shadow-md flex items-center justify-center gap-2"
-                        >
-                          <Eye className="w-4 h-4" /> Ön İzleme Yap
-                        </Link>
-                        <Link 
-                          to={`/siparis?sablon=${template.id}`} 
-                          className="w-full max-w-[180px] py-2.5 px-4 rounded-full bg-brand-gold text-white hover:bg-brand-gold-light font-medium text-xs uppercase tracking-wider text-center transition-all shadow-md flex items-center justify-center gap-2"
-                        >
-                          <CheckCircle className="w-4 h-4" /> Şablonu Seç
-                        </Link>
-                      </div>
-                    </div>
-
-                    <div className="p-5 text-center">
-                      <h3 className="font-serif text-xl text-brand-slate mb-1">{template.name}</h3>
-                      <span className="text-xs uppercase tracking-wider text-brand-slate/50 font-semibold">{template.category}</span>
-                    </div>
-                  </div>
-
-                  {/* Mobile-Friendly Visible Action Buttons */}
-                  <div className="p-4 pt-0 grid grid-cols-2 gap-2 border-t border-brand-slate/5 bg-gray-50/50">
-                    <Link 
-                      to={`/davetiye/${template.id}`} 
-                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-brand-gold hover:text-white text-brand-slate border border-brand-slate/15 font-medium text-xs uppercase tracking-wider text-center transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-brand-gold group-hover:text-white" /> Ön İzle
-                    </Link>
-                    <Link 
-                      to={`/siparis?sablon=${template.id}`} 
-                      className="py-2.5 px-3 rounded-xl bg-brand-gold text-white hover:bg-brand-gold-light font-medium text-xs uppercase tracking-wider text-center transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                    >
-                      <CheckCircle className="w-3.5 h-3.5" /> Seç
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                return (
+                  <SchemaPreviewCard
+                    key={template.id}
+                    config={schemaConfig}
+                    isSelected={isSelected}
+                    onSelect={() => {
+                      setSelectedTemplateId(template.id);
+                      navigate(`/siparis?sablon=${template.id}`);
+                    }}
+                    onPreview={() => {
+                      navigate(`/davetiye/${template.id}?mode=preview`);
+                    }}
+                  />
+                );
+              })}
             </div>
           </div>
         )}
@@ -160,7 +129,7 @@ export function Templates() {
             </div>
 
             {/* Hand Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
               {handCardModels.map((card) => (
                 <div 
                   key={card.id} 
@@ -306,6 +275,32 @@ export function Templates() {
         slug="umut-ayse"
       />
 
+
+      {/* Sticky Bottom Bar for Selection */}
+      {selectedTemplateId && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-brand-gold/20 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50 animate-fade-in-up py-4 px-4">
+          <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-center sm:text-left">
+              <span className="text-xs text-brand-slate/60 font-medium">Seçilen: </span>
+              <span className="font-serif text-brand-gold font-bold">{templates.find(t => t.id === selectedTemplateId)?.name}</span>
+            </div>
+            <div className="flex w-full sm:w-auto items-center gap-3">
+              <Link 
+                to={`/davetiye/${selectedTemplateId}?mode=preview`}
+                className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-[#FDFBF7] text-brand-slate border border-[#F2E8D5] font-medium text-sm text-center transition-all shadow-sm hover:bg-[#F2E8D5]/50"
+              >
+                Tasarımı İncele &rarr;
+              </Link>
+              <Link 
+                to={`/siparis?sablon=${selectedTemplateId}`}
+                className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-[#3B3A36] text-white font-medium text-sm text-center transition-all shadow-sm hover:bg-[#2A2926]"
+              >
+                Siparişe geç &rarr;
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

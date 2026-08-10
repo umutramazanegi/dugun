@@ -24,6 +24,7 @@ export interface InvitationRecord {
   qrTargetUrl?: string;
   pin?: string;
   audioUrl?: string;
+  openingVideoUrl?: string;
   driveFolderUrl?: string;
 }
 
@@ -195,6 +196,7 @@ export function Admin() {
       templateId: item.templateId || 'gokyuzu',
       pin: item.pin || '1234',
       audioUrl: item.audioUrl || '',
+      openingVideoUrl: item.openingVideoUrl || '',
       driveFolderUrl: item.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'
     });
   };
@@ -216,7 +218,8 @@ export function Admin() {
       ibanHolder: '',
       templateId: 'gokyuzu',
       pin: '1234',
-      audioUrl: ''
+      audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3',
+      openingVideoUrl: ''
     });
   };
 
@@ -327,7 +330,7 @@ export function Admin() {
       if (data.success) {
         setIsLoggedIn(true);
         setUserRole(data.user.role);
-        setActiveTab('invitations');
+        setActiveTab(data.user.role === 'admin' ? 'invitations' : 'wall');
       } else {
         setErrorMsg(data.message || 'Geçersiz kullanıcı adı veya şifre');
       }
@@ -464,13 +467,15 @@ export function Admin() {
 
           {/* Tabs */}
           <div className="flex border-b border-gray-200 overflow-x-auto bg-gray-50/50">
-            <button 
-              onClick={() => setActiveTab('invitations')}
-              className={`flex items-center gap-2 px-6 py-4 font-semibold text-sm transition-colors whitespace-nowrap ${activeTab === 'invitations' ? 'text-brand-gold border-b-2 border-brand-gold bg-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
-            >
-              <Sparkles className="w-4 h-4 text-brand-gold" /> Kişiye Özel Davetiye Düzenleyici
-            </button>
-            {userRole === 'company' && (
+            {userRole === 'admin' && (
+              <button 
+                onClick={() => setActiveTab('invitations')}
+                className={`flex items-center gap-2 px-6 py-4 font-semibold text-sm transition-colors whitespace-nowrap ${activeTab === 'invitations' ? 'text-brand-gold border-b-2 border-brand-gold bg-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+              >
+                <Sparkles className="w-4 h-4 text-brand-gold" /> Kişiye Özel Davetiye Düzenleyici
+              </button>
+            )}
+            {(userRole === 'company' || userRole === 'admin') && (
               <>
                 <button 
                   onClick={() => setActiveTab('rsvps')}
@@ -494,19 +499,21 @@ export function Admin() {
                 <Users className="w-4 h-4" /> Platform İstatistikleri
               </button>
             )}
-            <button 
-              onClick={() => setActiveTab('settings')}
-              className={`flex items-center gap-2 px-6 py-4 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'settings' ? 'text-brand-gold border-b-2 border-brand-gold bg-white' : 'text-gray-500 hover:text-gray-800'}`}
-            >
-              <Settings className="w-4 h-4" /> {userRole === 'admin' ? 'Genel Platform Ayarları' : 'Sistem Ayarları'}
-            </button>
+            {userRole === 'admin' && (
+              <button 
+                onClick={() => setActiveTab('settings')}
+                className={`flex items-center gap-2 px-6 py-4 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'settings' ? 'text-brand-gold border-b-2 border-brand-gold bg-white' : 'text-gray-500 hover:text-gray-800'}`}
+              >
+                <Settings className="w-4 h-4" /> Genel Platform Ayarları
+              </button>
+            )}
           </div>
 
           {/* Tab Content */}
           <div className="p-6 sm:p-8">
 
             {/* TAB 1: CUSTOMER INVITATIONS EDITOR */}
-            {activeTab === 'invitations' && (
+            {activeTab === 'invitations' && userRole === 'admin' && (
               <div className="space-y-8">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-5">
                   <div>
@@ -790,30 +797,45 @@ export function Admin() {
                         )}
                       </div>
 
-                      {/* CARD 5: ŞABLON & BINDING AYARLARI */}
+                      {/* CARD 5: ŞABLON & MEDYA AYARLARI */}
                       <div className="bg-brand-ivory/30 p-5 rounded-2xl border border-brand-slate/10 space-y-4">
-                        <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center gap-2 border-b border-brand-slate/10 pb-2">
-                          <Settings className="w-4 h-4 text-brand-slate" /> 5. Şablon & Özel Link (Slug) Ayarları
+                        <h5 className="font-serif text-base font-semibold text-brand-slate flex items-center justify-between border-b border-brand-slate/10 pb-2">
+                          <span className="flex items-center gap-2">
+                            <Settings className="w-4 h-4 text-brand-slate" /> 5. Şablon, Müzik & Medya Ayarları
+                          </span>
+                          <span className="text-xs text-brand-gold font-bold bg-brand-gold/10 px-2.5 py-0.5 rounded-full border border-brand-gold/20">
+                            Yönetici Düzenleme Modu
+                          </span>
                         </h5>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* TEMPLATE SELECTION */}
                           <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Seçili Şablon</label>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Müşteriye Atanan Davetiye Şablonu
+                            </label>
                             <select
                               value={formRecord.templateId || 'gokyuzu'}
                               onChange={e => setFormRecord({ ...formRecord, templateId: e.target.value })}
-                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm font-semibold text-brand-slate focus:border-brand-gold focus:outline-none"
                             >
-                              <option value="gokyuzu">Gökyüzü & Doğa (Referans Premium)</option>
-                              <option value="klasik">Klasik Davetiye</option>
-                              <option value="kus-civiltisi">Kuş Cıvıltısı</option>
-                              <option value="cennet-bahcesi">Cennet Bahçesi</option>
-                              <option value="bahar-dali">Bahar Dalı</option>
+                              <option value="gokyuzu">🌿 Gökyüzü & Doğa (Doğal Zarafet - Referans Premium)</option>
+                              <option value="klasik">👑 Klasik Zarafet (Monogram & Krem Altın)</option>
+                              <option value="kus-civiltisi">🌸 Kuş Cıvıltısı (Çiçek Bahçesi & Pastel)</option>
+                              <option value="cennet-bahcesi">🍃 Cennet Bahçesi (Botaniki Yeşil & Taze Rose)</option>
+                              <option value="bahar-dali">🌹 Bahar Dalı (Romantik Gül & Soft Pembe)</option>
+                              <option value="derin-ruya">✨ Derin Rüya (Lüks Bordo & Gece Işıltısı)</option>
                             </select>
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              * Seçtiğiniz şablon müşteri linkinde anında aktif olur.
+                            </p>
                           </div>
 
+                          {/* SLUG */}
                           <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Davetiye Özel Linki (Slug)</label>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Davetiye Özel Linki (Slug)
+                            </label>
                             <input
                               type="text"
                               required
@@ -822,10 +844,16 @@ export function Admin() {
                               placeholder="Örn: umut-ayse"
                               className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm font-mono focus:border-brand-gold focus:outline-none"
                             />
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              Adres: dugun.polimersoft.com/davetiye/{formRecord.slug}
+                            </p>
                           </div>
 
+                          {/* ALBUM PIN */}
                           <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Albüm Giriş PIN Kodu</label>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Albüm Giriş PIN Kodu
+                            </label>
                             <input
                               type="text"
                               value={formRecord.pin || '1234'}
@@ -835,8 +863,32 @@ export function Admin() {
                             />
                           </div>
 
+                          {/* OPENING VIDEO URL */}
                           <div>
-                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">Arka Plan Müzik URL (MP3 veya Google Drive Linki)</label>
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider mb-1">
+                              Açılış Videosu URL (Opsiyonel Zarf Videosu)
+                            </label>
+                            <input
+                              type="url"
+                              value={formRecord.openingVideoUrl || ''}
+                              onChange={e => setFormRecord({ ...formRecord, openingVideoUrl: e.target.value })}
+                              placeholder="https://drive.google.com/file/d/... VEYA https://ornek.com/video.mp4"
+                              className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
+                            />
+                            <p className="text-[11px] text-brand-slate/60 mt-1">
+                              Doldurulursa zarf açılmadan önce ilk bu video gösterilir.
+                            </p>
+                          </div>
+
+                          {/* BACKGROUND MUSIC URL WITH PRESETS */}
+                          <div className="sm:col-span-2 bg-white/70 p-4 rounded-xl border border-brand-slate/10 space-y-2">
+                            <label className="block text-xs font-bold text-brand-slate/80 uppercase tracking-wider flex items-center justify-between">
+                              <span className="flex items-center gap-1.5">
+                                <Music className="w-4 h-4 text-brand-gold" /> Arka Plan Müzik URL (MP3 veya Google Drive Linki)
+                              </span>
+                              <span className="text-[11px] text-brand-gold font-normal">Tüm şablonlarda geçerlidir</span>
+                            </label>
+                            
                             <input
                               type="url"
                               value={formRecord.audioUrl || ''}
@@ -844,11 +896,49 @@ export function Admin() {
                               placeholder="https://drive.google.com/file/d/... VEYA https://ornek.com/muzik.mp3"
                               className="w-full bg-white border border-brand-slate/15 rounded-xl px-4 py-2.5 text-sm focus:border-brand-gold focus:outline-none"
                             />
+
+                            {/* PRESET MUSIC BUTTONS */}
+                            <div className="pt-1">
+                              <span className="text-[11px] text-brand-slate/60 block mb-1.5 font-medium">
+                                Hızlı Hazır Müzik Seçimi:
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setFormRecord({ ...formRecord, audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=wedding-piano-113527.mp3' })}
+                                  className="px-3 py-1.5 bg-brand-gold/10 hover:bg-brand-gold/20 text-brand-gold border border-brand-gold/30 rounded-lg text-xs font-medium transition-colors"
+                                >
+                                  🎹 Düğün Piyanosu
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setFormRecord({ ...formRecord, audioUrl: 'https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c886e395.mp3?filename=romantic-violin-10332.mp3' })}
+                                  className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium transition-colors"
+                                >
+                                  🎻 Romantik Keman
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setFormRecord({ ...formRecord, audioUrl: 'https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3?filename=acoustic-love-18342.mp3' })}
+                                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-medium transition-colors"
+                                >
+                                  🎸 Klasik Akustik
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setFormRecord({ ...formRecord, audioUrl: '' })}
+                                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-lg text-xs font-medium transition-colors"
+                                >
+                                  🚫 Müzik Yok
+                                </button>
+                              </div>
+                            </div>
+
                             {formRecord.audioUrl && extractDriveId(formRecord.audioUrl) && (
-                              <div className="mt-1.5 p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center justify-between gap-2">
+                              <div className="mt-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5">
-                                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                  <span>Google Drive ses bağlantısı tespit edildi. Otomatik ses akışına dönüştürülecektir.</span>
+                                  <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                                  <span>Google Drive MP3 ses akışı tespit edildi ve otomatik olarak proxy akışına bağlandı.</span>
                                 </div>
                               </div>
                             )}
@@ -980,7 +1070,7 @@ export function Admin() {
               </div>
             )}
 
-            {(activeTab === 'rsvps' && userRole === 'company') && (
+            {activeTab === 'rsvps' && (userRole === 'company' || userRole === 'admin') && (
               <div>
                 <div className="flex justify-between items-center mb-6">
                   <h3 className="font-serif text-xl text-brand-slate">Onaylanan Katılımlar</h3>
@@ -1102,7 +1192,7 @@ export function Admin() {
               </div>
             )}
 
-            {activeTab === 'settings' && (
+            {activeTab === 'settings' && userRole === 'admin' && (
               <div className="max-w-xl">
                 <h3 className="font-serif text-xl mb-6 text-brand-slate">{userRole === 'admin' ? 'Genel Platform Ayarları' : 'Sistem Ayarları'}</h3>
                 {saveMessage && <div className="mb-4 p-3 bg-green-50 text-green-700 rounded border border-green-200">{saveMessage}</div>}

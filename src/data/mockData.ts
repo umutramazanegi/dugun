@@ -1,13 +1,14 @@
 export const templates = [
-  { id: 'gokyuzu', name: 'Gökyüzü & Doğa', category: 'Romantik / Doğa', color: 'bg-sky-100', imgUrl: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=800&auto=format&fit=crop' },
-  { id: 'klasik-davetiye', name: 'Klasik Davetiye', category: 'Klasik', color: 'bg-brand-ivory', imgUrl: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=800&auto=format&fit=crop' },
-  { id: 'kus-civiltisi', name: 'Kuş Cıvıltısı', category: 'Doğa', color: 'bg-brand-sage', imgUrl: 'https://images.unsplash.com/photo-1469334031218-e382a71b716b?q=80&w=800&auto=format&fit=crop' },
-  { id: 'cennet-bahcesi', name: 'Cennet Bahçesi', category: 'Botanik', color: 'bg-green-100', imgUrl: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?q=80&w=800&auto=format&fit=crop' },
-  { id: 'sahil-masali', name: 'Sahil Masalı', category: 'Yaz', color: 'bg-blue-50', imgUrl: 'https://images.unsplash.com/photo-1544124499-58912cbddaad?q=80&w=800&auto=format&fit=crop' },
-  { id: 'gelinin-ruyasi', name: 'Gelin\'in Rüyası', category: 'Romantik', color: 'bg-brand-rose/20', imgUrl: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?q=80&w=800&auto=format&fit=crop' },
-  { id: 'bogaz-esintisi', name: 'Boğaz Esintisi', category: 'Modern', color: 'bg-blue-900', imgUrl: 'https://images.unsplash.com/photo-1524317112005-5936ebcb8193?q=80&w=800&auto=format&fit=crop' },
-  { id: 'modern', name: 'Modern', category: 'Minimalist', color: 'bg-gray-100', imgUrl: 'https://images.unsplash.com/photo-1494859802809-d069c3b71a8a?q=80&w=800&auto=format&fit=crop' },
-  { id: 'cicek-yagmuru', name: 'Çiçek Yağmuru', category: 'Çiçekli', color: 'bg-pink-100', imgUrl: 'https://images.unsplash.com/photo-1523438885200-e635ba2c371e?q=80&w=800&auto=format&fit=crop' },
+  { id: 'klasik-davetiye', name: 'Klasik Davetiye', category: 'Klasik', color: 'bg-brand-ivory', videoUrl: '/videos/klasik.mp4', imgUrl: '', font: 'font-serif', cardStyle: 'rounded-sm border border-brand-gold/30 shadow-sm', titleStyle: 'text-brand-gold uppercase tracking-widest text-lg' },
+  { id: 'kus-civiltisi', name: 'Kuş Cıvıltısı', category: 'Doğa', color: 'bg-brand-sage', videoUrl: '/videos/kus.mp4', imgUrl: '', font: 'font-sans', cardStyle: 'rounded-3xl border-0 shadow-xl bg-gradient-to-b from-brand-sage/10 to-white', titleStyle: 'text-brand-slate text-2xl font-bold' },
+  { id: 'cennet-bahcesi', name: 'Cennet Bahçesi', category: 'Botanik', color: 'bg-green-100', videoUrl: '/videos/cennet.mp4', imgUrl: '', font: 'font-serif italic', cardStyle: 'rounded-tl-[40px] rounded-br-[40px] shadow-md border-2 border-green-800/10', titleStyle: 'text-green-900 text-xl' },
+  { id: 'sahil-masali', name: 'Sahil Masalı', category: 'Yaz', color: 'bg-blue-50', videoUrl: '/videos/sahil.mp4', imgUrl: '', font: 'font-sans tracking-wide', cardStyle: 'rounded-xl shadow-lg shadow-blue-900/5', titleStyle: 'text-blue-900 font-light text-xl uppercase' },
+  { id: 'gelinin-ruyasi', name: 'Gelin\'in Rüyası', category: 'Romantik', color: 'bg-brand-rose/20', videoUrl: '/videos/ruya.mp4', imgUrl: '', font: 'font-serif font-medium', cardStyle: 'rounded-full px-4 pb-8 pt-4 shadow-sm border border-brand-rose/30', titleStyle: 'text-brand-rose text-lg text-center mt-4' },
+  { id: 'bogaz-esintisi', name: 'Boğaz Esintisi', category: 'Modern', color: 'bg-blue-900', videoUrl: '/videos/bogaz.mp4', imgUrl: '', font: 'font-sans font-bold uppercase', cardStyle: 'rounded-none border-b-4 border-blue-900 shadow-md', titleStyle: 'text-blue-900 text-xl tracking-tight' },
+  { id: 'modern', name: 'Modern', category: 'Minimalist', color: 'bg-gray-100', videoUrl: '/videos/modern.mp4', imgUrl: '', font: 'font-mono', cardStyle: 'rounded-lg border border-gray-200 shadow-none bg-gray-50', titleStyle: 'text-gray-800 text-base uppercase tracking-widest' },
+  { id: 'cicek-yagmuru', name: 'Çiçek Yağmuru', category: 'Çiçekli', color: 'bg-pink-100', videoUrl: '/videos/cicek.mp4', imgUrl: '', font: 'font-serif italic', cardStyle: 'rounded-2xl shadow-pink-900/10 shadow-lg border border-pink-100', titleStyle: 'text-pink-800 text-2xl font-medium' },
+  { id: 'zeytin-mirasi', name: 'Zeytin Mirası', category: 'Doğal', color: 'bg-green-800', videoUrl: '/videos/zeytin.mp4', imgUrl: '', font: 'font-serif tracking-widest', cardStyle: 'rounded-md shadow-sm bg-[#F9F6F0] border-l-4 border-green-800', titleStyle: 'text-green-900 text-lg uppercase' },
+  { id: 'gul-cesmesi', name: 'Gül Çeşmesi', category: 'Romantik', color: 'bg-rose-100', videoUrl: '/videos/gul.mp4', imgUrl: '', font: 'font-serif font-bold', cardStyle: 'rounded-[2rem] shadow-xl border-4 border-white', titleStyle: 'text-rose-900 text-xl font-black' },
 ];
 
 export const reviews = [

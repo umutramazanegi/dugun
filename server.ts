@@ -1,3 +1,4 @@
+import fs from "fs";
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -78,35 +79,70 @@ async function startServer() {
         else if (lhMatch) driveId = lhMatch[1];
       }
 
-      let fetchUrl = typeof rawUrl === 'string' ? rawUrl : '';
+      const reqHeaders: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      };
+      if (req.headers.range) {
+        reqHeaders['range'] = req.headers.range as string;
+      }
+
+      let response: Response | null = null;
+      let fetchUrl = '';
+
       if (driveId) {
-        fetchUrl = `https://lh3.googleusercontent.com/d/${driveId}`;
-      }
-
-      if (!fetchUrl) {
-        return res.status(400).send('Media URL or Drive ID required');
-      }
-
-      let response = await fetch(fetchUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        // Source 1: Google Drive Direct Usercontent Download
+        fetchUrl = `https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`;
+        try {
+          response = await fetch(fetchUrl, { headers: reqHeaders, redirect: 'follow' });
+        } catch {
+          response = null;
         }
-      });
 
-      if (!response.ok && driveId) {
-        fetchUrl = `https://docs.google.com/uc?export=download&id=${driveId}`;
-        response = await fetch(fetchUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        // Source 2: LH3 direct CDN link
+        if (!response || !response.ok || response.headers.get('content-type')?.includes('text/html')) {
+          fetchUrl = `https://lh3.googleusercontent.com/d/${driveId}`;
+          try {
+            response = await fetch(fetchUrl, { headers: reqHeaders, redirect: 'follow' });
+          } catch {
+            response = null;
           }
-        });
+        }
+
+        // Source 3: Google Docs UC link
+        if (!response || !response.ok || response.headers.get('content-type')?.includes('text/html')) {
+          fetchUrl = `https://docs.google.com/uc?export=download&confirm=t&id=${driveId}`;
+          try {
+            response = await fetch(fetchUrl, { headers: reqHeaders, redirect: 'follow' });
+          } catch {
+            response = null;
+          }
+        }
+      } else if (rawUrl && typeof rawUrl === 'string') {
+        fetchUrl = rawUrl;
+        response = await fetch(fetchUrl, { headers: reqHeaders, redirect: 'follow' });
       }
 
-      const contentType = response.headers.get('content-type') || 'application/octet-stream';
-      // If it's HTML, we leave it as HTML because we don't know the exact type, but let's let the browser guess
-      res.setHeader('Content-Type', contentType.includes('html') && req.path === '/api/proxy-audio' ? 'audio/mpeg' : contentType);
+      if (!response || !response.ok) {
+        return res.status(404).send('Media not found');
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      let resolvedType = contentType;
+      if (!contentType || contentType.includes('html') || contentType.includes('octet-stream')) {
+        resolvedType = req.path === '/api/proxy-audio' ? 'audio/mpeg' : 'video/mp4';
+      }
+
+      res.status(response.status);
+      res.setHeader('Content-Type', resolvedType);
       res.setHeader('Accept-Ranges', 'bytes');
+      if (response.headers.get('content-range')) {
+        res.setHeader('Content-Range', response.headers.get('content-range')!);
+      }
+      if (response.headers.get('content-length')) {
+        res.setHeader('Content-Length', response.headers.get('content-length')!);
+      }
       res.setHeader('Cache-Control', 'public, max-age=3600');
+
       const arrayBuffer = await response.arrayBuffer();
       res.send(Buffer.from(arrayBuffer));
     } catch (err) {
@@ -501,7 +537,7 @@ async function startServer() {
       const { 
         slug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -529,16 +565,17 @@ async function startServer() {
         .input('templateId', sql.VarChar, templateId || 'gokyuzu')
         .input('pin', sql.VarChar, pin || '1234')
         .input('audioUrl', sql.NVarChar, audioUrl || '')
+        .input('openingVideoUrl', sql.NVarChar, openingVideoUrl || '')
         .input('driveFolderUrl', sql.NVarChar, driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link')
         .query(`
           INSERT INTO Invitations (
             slug, brideName, groomName, brideParents, groomParents,
             weddingDate, location, kinaDate, kinaLocation,
-            ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl
+            ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl
           ) VALUES (
             @slug, @brideName, @groomName, @brideParents, @groomParents,
             @weddingDate, @location, @kinaDate, @kinaLocation,
-            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl, @driveFolderUrl
+            @ibanNumber, @ibanHolder, @templateId, @pin, @audioUrl, @openingVideoUrl, @driveFolderUrl
           )
         `);
       res.json({ success: true, message: 'Yeni davetiye veritabanına kaydedildi' });
@@ -552,7 +589,7 @@ async function startServer() {
       const { 
         newSlug, brideName, groomName, brideParents, groomParents, 
         weddingDate, location, kinaDate, kinaLocation, 
-        ibanNumber, ibanHolder, templateId, pin, audioUrl, driveFolderUrl 
+        ibanNumber, ibanHolder, templateId, pin, audioUrl, openingVideoUrl, driveFolderUrl 
       } = req.body;
       const pool = await getConnection();
 
@@ -573,6 +610,7 @@ async function startServer() {
         .input('ibanHolder', sql.NVarChar, ibanHolder)
         .input('templateId', sql.VarChar, templateId)
         .input('audioUrl', sql.NVarChar, audioUrl)
+        .input('openingVideoUrl', sql.NVarChar, openingVideoUrl)
         .input('pin', sql.VarChar, pin)
         .input('driveFolderUrl', sql.NVarChar, driveFolderUrl)
         .query(`
@@ -590,6 +628,7 @@ async function startServer() {
             ibanHolder = ISNULL(@ibanHolder, ibanHolder),
             templateId = ISNULL(@templateId, templateId),
             audioUrl = ISNULL(@audioUrl, audioUrl),
+            openingVideoUrl = ISNULL(@openingVideoUrl, openingVideoUrl),
             pin = ISNULL(@pin, pin),
             driveFolderUrl = ISNULL(@driveFolderUrl, driveFolderUrl)
           WHERE slug = @targetSlug

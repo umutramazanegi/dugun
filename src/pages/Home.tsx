@@ -118,6 +118,61 @@ export function Home() {
       </section>
 
       {/* FAQ / Info Section */}
+      <section className="py-24 bg-brand-ivory" id="paketler">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-serif text-brand-slate mb-4">Paketinizi Seçin</h2>
+            <p className="text-brand-slate/60 font-light">İhtiyacınıza uygun dijital ve fiziksel paketlerimiz.</p>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            {pricingPackages.map((pkg) => (
+              <div 
+                key={pkg.id} 
+                className={`relative rounded-3xl p-8 transition-all ${
+                  pkg.recommended 
+                    ? 'bg-white border-2 border-brand-gold shadow-xl shadow-brand-gold/10 transform md:-translate-y-4' 
+                    : 'bg-white/80 border border-brand-slate/10 shadow-lg hover:shadow-xl'
+                }`}
+              >
+                {pkg.recommended && (
+                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 bg-brand-gold text-white px-4 py-1 rounded-full text-xs font-semibold tracking-wider uppercase shadow-md">
+                    Önerilen
+                  </span>
+                )}
+                
+                <h3 className="text-2xl font-serif mb-2">{pkg.name}</h3>
+                <p className="text-sm text-brand-slate/60 font-light h-10 mb-6">{pkg.description}</p>
+                <div className="text-4xl font-light text-brand-slate mb-8 pb-8 border-b border-brand-slate/10">
+                  {pkg.price}
+                </div>
+                
+                <ul className="space-y-4 mb-8">
+                  {pkg.features.map((feature, idx) => (
+                    <li key={idx} className="flex items-start gap-3">
+                      <Check className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
+                      <span className="text-sm text-brand-slate/80 leading-tight">{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+                
+                <Link 
+                  to={`/siparis?paket=${pkg.id}`}
+                  className={`block w-full py-4 rounded-xl text-center font-medium transition-colors ${
+                    pkg.recommended
+                      ? 'bg-brand-slate text-white hover:bg-brand-slate-light shadow-md'
+                      : 'bg-brand-ivory text-brand-slate hover:bg-brand-ivory-dark border border-brand-slate/10'
+                  }`}
+                >
+                  Bu Paketi Seç
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Social Proof */}
       <section className="py-24 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-4xl md:text-5xl font-serif text-brand-slate mb-6">
@@ -185,61 +240,6 @@ export function Home() {
       </section>
 
       {/* Pricing Section */}
-      <section className="py-24 bg-brand-ivory" id="paketler">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-serif text-brand-slate mb-4">Paketinizi Seçin</h2>
-            <p className="text-brand-slate/60 font-light">İhtiyacınıza uygun dijital ve fiziksel paketlerimiz.</p>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-            {pricingPackages.map((pkg) => (
-              <div 
-                key={pkg.id} 
-                className={`relative rounded-3xl p-8 transition-all ${
-                  pkg.recommended 
-                    ? 'bg-white border-2 border-brand-gold shadow-xl shadow-brand-gold/10 transform md:-translate-y-4' 
-                    : 'bg-white/80 border border-brand-slate/10 shadow-lg hover:shadow-xl'
-                }`}
-              >
-                {pkg.recommended && (
-                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 bg-brand-gold text-white px-4 py-1 rounded-full text-xs font-semibold tracking-wider uppercase shadow-md">
-                    Önerilen
-                  </span>
-                )}
-                
-                <h3 className="text-2xl font-serif mb-2">{pkg.name}</h3>
-                <p className="text-sm text-brand-slate/60 font-light h-10 mb-6">{pkg.description}</p>
-                <div className="text-4xl font-light text-brand-slate mb-8 pb-8 border-b border-brand-slate/10">
-                  {pkg.price}
-                </div>
-                
-                <ul className="space-y-4 mb-8">
-                  {pkg.features.map((feature, idx) => (
-                    <li key={idx} className="flex items-start gap-3">
-                      <Check className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
-                      <span className="text-sm text-brand-slate/80 leading-tight">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                
-                <Link 
-                  to={`/siparis?paket=${pkg.id}`}
-                  className={`block w-full py-4 rounded-xl text-center font-medium transition-colors ${
-                    pkg.recommended
-                      ? 'bg-brand-slate text-white hover:bg-brand-slate-light shadow-md'
-                      : 'bg-brand-ivory text-brand-slate hover:bg-brand-ivory-dark border border-brand-slate/10'
-                  }`}
-                >
-                  Bu Paketi Seç
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Social Proof */}
       <section className="py-24 bg-brand-ivory">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">

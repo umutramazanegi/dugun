@@ -47,6 +47,7 @@ export async function runMigrations() {
       { name: 'templateId', type: "VARCHAR(50) DEFAULT 'gokyuzu'" },
       { name: 'pin', type: 'VARCHAR(20)' },
       { name: 'audioUrl', type: 'NVARCHAR(500)' },
+      { name: 'openingVideoUrl', type: 'NVARCHAR(500)' },
       { name: 'driveFolderUrl', type: "NVARCHAR(500) DEFAULT 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'" }
     ];
 

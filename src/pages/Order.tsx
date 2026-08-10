@@ -49,11 +49,19 @@ export function Order() {
             
             {/* Visual Summary */}
             <div className="md:w-2/5 relative min-h-[300px]">
-              <img 
-                src={selectedTemplate.imgUrl} 
-                alt={selectedTemplate.name}
-                className="absolute inset-0 w-full h-full object-cover"
-              />
+              {selectedTemplate.videoUrl ? (
+                <video 
+                  src={selectedTemplate.videoUrl}
+                  autoPlay loop muted playsInline
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              ) : (
+                <img 
+                  src={selectedTemplate.imgUrl || undefined} 
+                  alt={selectedTemplate.name}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-brand-slate/90 via-brand-slate/40 to-transparent flex flex-col justify-end p-8">
                 <span className="text-white/80 text-sm font-medium tracking-wider uppercase mb-1">Seçili Şablon</span>
                 <h3 className="text-2xl font-serif text-white">{selectedTemplate.name}</h3>
