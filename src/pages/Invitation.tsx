@@ -87,6 +87,10 @@ export function Invitation() {
             }
           }
 
+          const activeLocation = (data.location && data.location.trim().length > 0) 
+            ? data.location.trim() 
+            : (baseConfig.venueAddress || baseConfig.venueName);
+
           setConfig({
             ...baseConfig,
             slug: data.slug || activeSlug,
@@ -96,6 +100,8 @@ export function Invitation() {
             groomParents: data.groomParents || baseConfig.groomParents || "Aysel & Hasan Demir",
             coupleDisplay: `${data.brideName || baseConfig.brideName} & ${data.groomName || baseConfig.groomName}`,
             venueName: data.location || baseConfig.venueName,
+            venueAddress: activeLocation,
+            mapNavUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeLocation)}`,
             weddingDateIso: data.weddingDate || baseConfig.weddingDateIso,
             dateFormatted: dateStr,
             timeFormatted: timeStr,
@@ -246,6 +252,7 @@ export function Invitation() {
           openingVideoUrl={config.openingVideoUrl || schemaConfig.interactions.openingVideoUrl}
           onOpenComplete={() => {
             setEnvelopeOpened(true);
+            window.scrollTo(0, 0);
             startAudio();
           }}
           onStartAudio={startAudio}

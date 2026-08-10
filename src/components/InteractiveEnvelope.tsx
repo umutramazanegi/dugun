@@ -61,22 +61,32 @@ export function InteractiveEnvelope({
     };
   }, []);
 
-  // When switching to video_playing, ensure video starts playing immediately
+  // When switching to video_playing, ensure video and background music start playing immediately
   useEffect(() => {
-    if (envelopeState === 'video_playing' && videoRef.current) {
-      const video = videoRef.current;
-      video.currentTime = 0;
-      const promise = video.play();
-      if (promise !== undefined) {
-        promise.catch((err) => {
-          console.warn('Video auto-play error, retrying:', err);
-        });
+    if (envelopeState === 'video_playing') {
+      if (onStartAudio) {
+        onStartAudio();
+      }
+      if (videoRef.current) {
+        const video = videoRef.current;
+        video.currentTime = 0;
+        const promise = video.play();
+        if (promise !== undefined) {
+          promise.catch((err) => {
+            console.warn('Video auto-play error, retrying:', err);
+          });
+        }
       }
     }
-  }, [envelopeState]);
+  }, [envelopeState, onStartAudio]);
 
   const handleOpenEnvelope = () => {
     if (envelopeState !== 'closed') return;
+
+    // Immediately start background music when opening envelope / video starts
+    if (onStartAudio) {
+      onStartAudio();
+    }
 
     if (videoUrl) {
       hasFinishedRef.current = false;
