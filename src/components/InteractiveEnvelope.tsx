@@ -9,6 +9,7 @@ interface InteractiveEnvelopeProps {
   coupleDisplay: string;
   weddingDate: string;
   onOpenComplete: () => void;
+  onStartAudio?: () => void;
   openingVideoUrl?: string;
 }
 
@@ -17,9 +18,10 @@ export function InteractiveEnvelope({
   coupleDisplay,
   weddingDate,
   onOpenComplete,
+  onStartAudio,
   openingVideoUrl
 }: InteractiveEnvelopeProps) {
-  // Envelope States: 'closed' | 'video_playing' | 'opened'
+  // Envelope States: 'closed' | 'video_playing' | 'opening' | 'opened'
   const [envelopeState, setEnvelopeState] = useState<'closed' | 'video_playing' | 'opening' | 'opened'>('closed');
   const [soundMuted, setSoundMuted] = useState(false);
   const [videoError, setVideoError] = useState(false);
@@ -38,13 +40,18 @@ export function InteractiveEnvelope({
       fallbackTimerRef.current = null;
     }
     
+    // Immediately start background audio song as video exits
+    if (onStartAudio) {
+      onStartAudio();
+    }
+
     // Smooth 500ms fade transition into the invitation
     setIsFadingOut(true);
     setTimeout(() => {
       setEnvelopeState('opened');
       onOpenComplete();
     }, 500);
-  }, [onOpenComplete]);
+  }, [onOpenComplete, onStartAudio]);
 
   useEffect(() => {
     return () => {
@@ -76,6 +83,11 @@ export function InteractiveEnvelope({
       setIsFadingOut(false);
       setEnvelopeState('video_playing');
       return;
+    }
+
+    // Play background song immediately on envelope opening
+    if (onStartAudio) {
+      onStartAudio();
     }
 
     // Play theme sound effect if enabled & not muted

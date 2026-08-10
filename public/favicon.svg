@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDFBF7" />
+      <stop offset="30%" stop-color="#D4AF37" />
+      <stop offset="70%" stop-color="#AA7C11" />
+      <stop offset="100%" stop-color="#F3E5AB" />
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Background Card -->
+  <rect x="5" y="5" width="90" height="90" rx="24" fill="url(#bgGrad)" stroke="url(#goldGrad)" stroke-width="3" />
+
+  <!-- Interlocking Gold Wedding Rings -->
+  <g filter="url(#glow)">
+    <!-- Left Ring -->
+    <circle cx="41" cy="52" r="19" fill="none" stroke="url(#goldGrad)" stroke-width="5" />
+    
+    <!-- Right Ring -->
+    <circle cx="59" cy="52" r="19" fill="none" stroke="url(#goldGrad)" stroke-width="5" />
+    
+    <!-- Intersecting Overlap Arc -->
+    <path d="M 41 33 A 19 19 0 0 1 54 41" fill="none" stroke="url(#goldGrad)" stroke-width="5" stroke-linecap="round" />
+    
+    <!-- Heart above rings -->
+    <path d="M 50 30 C 47 25 40 25 39 30 C 38 35 50 42 50 42 C 50 42 62 35 61 30 C 60 25 53 25 50 30 Z" fill="url(#goldGrad)" />
+    
+    <!-- Sparkle / Diamond Star -->
+    <path d="M 50 14 L 52 20 L 58 22 L 52 24 L 50 30 L 48 24 L 42 22 L 48 20 Z" fill="#FFF" />
+  </g>
+</svg>

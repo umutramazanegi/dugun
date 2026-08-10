@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef, useCallback, type FormEvent } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { 
   MapPin, Clock, Calendar, Heart, Camera, Send, VolumeX, Volume2, 
@@ -118,6 +118,22 @@ export function Invitation() {
       });
   }, [activeSlug]);
 
+  // Start background song
+  const startAudio = useCallback(() => {
+    if (audioRef.current) {
+      const promise = audioRef.current.play();
+      if (promise !== undefined) {
+        promise
+          .then(() => {
+            setIsPlaying(true);
+          })
+          .catch(e => {
+            console.log("Audio play error:", e);
+          });
+      }
+    }
+  }, []);
+
   // Audio setup
   useEffect(() => {
     if (config.audioUrl) {
@@ -125,6 +141,10 @@ export function Invitation() {
       const audio = new Audio(playableSrc);
       audio.loop = true;
       audioRef.current = audio;
+
+      if (envelopeOpened) {
+        startAudio();
+      }
     }
     return () => {
       if (audioRef.current) {
@@ -132,7 +152,7 @@ export function Invitation() {
         audioRef.current = null;
       }
     };
-  }, [config.audioUrl]);
+  }, [config.audioUrl, envelopeOpened, startAudio]);
 
   // Countdown timer loop
   useEffect(() => {
@@ -224,7 +244,11 @@ export function Invitation() {
           coupleDisplay={config.coupleDisplay}
           weddingDate={config.dateFormatted}
           openingVideoUrl={config.openingVideoUrl || schemaConfig.interactions.openingVideoUrl}
-          onOpenComplete={() => setEnvelopeOpened(true)}
+          onOpenComplete={() => {
+            setEnvelopeOpened(true);
+            startAudio();
+          }}
+          onStartAudio={startAudio}
         />
       )}
 
