@@ -325,17 +325,17 @@ export function Admin() {
         body: JSON.stringify({ username, password })
       });
       
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ success: false, message: 'Sunucu yanıtı okunamadı' }));
       
       if (data.success) {
         setIsLoggedIn(true);
         setUserRole(data.user.role);
         setActiveTab(data.user.role === 'admin' ? 'invitations' : 'wall');
       } else {
-        setErrorMsg(data.message || 'Geçersiz kullanıcı adı veya şifre');
+        setErrorMsg(data.error || data.message || 'Geçersiz kullanıcı adı veya şifre');
       }
-    } catch (err) {
-      setErrorMsg('Giriş yapılırken bir hata oluştu.');
+    } catch (err: any) {
+      setErrorMsg('Sunucu/Veritabanı bağlantı hatası: ' + (err?.message || 'Sunucuya ulaşılamıyor'));
     } finally {
       setIsLoading(false);
     }

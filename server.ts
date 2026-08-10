@@ -37,9 +37,23 @@ async function startServer() {
   app.use('/uploads', express.static('public/uploads'));
 
   // Veritabanı tablolarını ve mock verileri oluştur
-  await runMigrations();
+  try {
+    await runMigrations();
+  } catch (err) {
+    console.error('Migration failed on server startup:', err);
+  }
 
   // API Routes
+  app.get('/api/db-status', async (req, res) => {
+    try {
+      const pool = await getConnection();
+      await pool.request().query('SELECT 1 as ok');
+      res.json({ connected: true, server: process.env.DB_SERVER || '213.142.148.209', database: process.env.DB_DATABASE || 'dugun' });
+    } catch (err) {
+      res.status(500).json({ connected: false, error: (err as Error).message });
+    }
+  });
+
   app.post('/api/login', async (req, res) => {
     try {
       const { username, password } = req.body;
