@@ -1,5 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music, Printer, QrCode, RefreshCw } from "lucide-react";
+import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music, Printer, QrCode, RefreshCw, CheckSquare, Square, DownloadCloud } from "lucide-react";
+import JSZip from "jszip";
 import { memoryWallPosts } from "../data/mockData";
 import { extractDriveId, formatAudioUrl, formatMediaUrl } from "../lib/utils";
 import { handCardModels } from "../data/handCardModels";
@@ -279,14 +280,159 @@ export function Admin() {
       });
       if (response.ok) {
         setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+        setSelectedPostIds(prev => prev.filter(item => item !== id));
       } else {
         const errData = await response.json().catch(() => null);
         alert('Silme sırasında hata oluştu: ' + (errData?.error || 'Bilinmeyen hata'));
         setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+        setSelectedPostIds(prev => prev.filter(item => item !== id));
       }
     } catch (err) {
       console.error(err);
       setAdminWallPosts(prev => prev.filter(p => p.id !== id));
+      setSelectedPostIds(prev => prev.filter(item => item !== id));
+    }
+  };
+
+  // Batch selection & Download State
+  const [selectedPostIds, setSelectedPostIds] = useState<(number | string)[]>([]);
+  const [isDownloadingZip, setIsDownloadingZip] = useState(false);
+
+  const toggleSelectPost = (id: number | string) => {
+    setSelectedPostIds(prev => 
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllPosts = () => {
+    if (selectedPostIds.length === adminWallPosts.length) {
+      setSelectedPostIds([]);
+    } else {
+      setSelectedPostIds(adminWallPosts.map(p => p.id));
+    }
+  };
+
+  const handleBatchDelete = async () => {
+    if (selectedPostIds.length === 0) {
+      alert('Lütfen silinecek en az bir medya öğesi seçiniz.');
+      return;
+    }
+
+    if (!confirm(`Seçtiğiniz ${selectedPostIds.length} adet fotoğraf/videoyu kalıcı olarak silmek istediğinize emin misiniz? (Sunucu ve Google Drive'dan kaldırılacaktır)`)) return;
+
+    let token = await getAccessToken();
+    try {
+      if (!token) {
+        const res = await googleSignIn().catch(() => null);
+        if (res?.accessToken) token = res.accessToken;
+      }
+    } catch (e) {
+      console.warn("Could not get Google auth token for drive deletion", e);
+    }
+
+    try {
+      const response = await fetch('/api/posts/batch-delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ ids: selectedPostIds })
+      });
+
+      if (response.ok) {
+        alert(`${selectedPostIds.length} adet medya kalıcı olarak silindi.`);
+        setAdminWallPosts(prev => prev.filter(p => !selectedPostIds.includes(p.id)));
+        setSelectedPostIds([]);
+      } else {
+        const errData = await response.json().catch(() => null);
+        alert('Toplu silme hatası: ' + (errData?.error || 'Bilinmeyen hata'));
+        setAdminWallPosts(prev => prev.filter(p => !selectedPostIds.includes(p.id)));
+        setSelectedPostIds([]);
+      }
+    } catch (err) {
+      alert('Toplu silme gerçekleştirilirken bir sorun oluştu.');
+    }
+  };
+
+  const handleDownloadSingleMedia = async (post: any) => {
+    try {
+      const url = formatMediaUrl(post.content);
+      const isVideo = post.type === 'video' || (post.content && post.content.includes('video'));
+      const ext = isVideo ? 'mp4' : 'jpg';
+      const cleanName = (post.guestName || 'misafir').replace(/[^a-zA-Z0-9_\-]/g, '_');
+      
+      const resp = await fetch(url);
+      const blob = await resp.blob();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `ani_${cleanName}_${post.id}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    } catch (err) {
+      alert('Medya indirilirken bir hata oluştu.');
+    }
+  };
+
+  const handleBatchDownloadZip = async () => {
+    const postsToDownload = selectedPostIds.length > 0 
+      ? adminWallPosts.filter(p => selectedPostIds.includes(p.id))
+      : adminWallPosts;
+
+    if (postsToDownload.length === 0) {
+      alert('İndirilecek fotoğraf/video bulunamadı.');
+      return;
+    }
+
+    setIsDownloadingZip(true);
+    try {
+      const zip = new JSZip();
+      const folder = zip.folder("dugun_ani_fotograflari");
+
+      for (let i = 0; i < postsToDownload.length; i++) {
+        const post = postsToDownload[i];
+        const mediaUrl = formatMediaUrl(post.content);
+        try {
+          let blob: Blob;
+          if (post.content && post.content.startsWith('data:')) {
+            const parts = post.content.split(';');
+            const mime = parts[0].split(':')[1];
+            const base64Data = atob(parts[1].split(',')[1]);
+            const arrayBuffer = new Uint8Array(base64Data.length);
+            for (let j = 0; j < base64Data.length; j++) {
+              arrayBuffer[j] = base64Data.charCodeAt(j);
+            }
+            blob = new Blob([arrayBuffer], { type: mime });
+          } else {
+            const resp = await fetch(mediaUrl);
+            blob = await resp.blob();
+          }
+
+          const isVideo = post.type === 'video' || (post.content && post.content.includes('video')) || blob.type.includes('video');
+          const ext = isVideo ? 'mp4' : (blob.type.includes('png') ? 'png' : 'jpg');
+          const guest = (post.guestName || 'misafir').replace(/[^a-zA-Z0-9_\-]/g, '_');
+          const fileName = `${i + 1}_${guest}_${post.id}.${ext}`;
+          folder?.file(fileName, blob);
+        } catch (e) {
+          console.error(`Medya #${post.id} zip klasörüne eklenemedi:`, e);
+        }
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(content);
+      const slugName = formRecord.slug || 'dugun';
+      link.download = `${slugName}_ani_fotograflari.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    } catch (err) {
+      alert('ZIP arşivi oluşturulurken hata: ' + (err as Error).message);
+    } finally {
+      setIsDownloadingZip(false);
     }
   };
 
@@ -1741,8 +1887,9 @@ export function Admin() {
             )}
 
             {activeTab === 'wall' && (
-              <div>
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 bg-emerald-50/80 p-5 rounded-2xl border border-emerald-200">
+              <div className="space-y-6">
+                {/* Header Banner */}
+                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-emerald-50/80 p-5 rounded-2xl border border-emerald-200 shadow-sm">
                   <div>
                     <h3 className="font-serif text-xl text-brand-slate flex items-center gap-2">
                       <span>Gelen Fotoğraf & Anılar</span>
@@ -1751,15 +1898,15 @@ export function Admin() {
                       </span>
                     </h3>
                     <p className="text-xs text-brand-slate/70 mt-1">
-                      {formRecord.brideName} & {formRecord.groomName} düğünü için misafirlerin yüklediği içerikler.
+                      {formRecord.brideName} & {formRecord.groomName} düğünü için misafirlerin yüklediği fotoğraf ve videolar.
                     </p>
                   </div>
 
-                  <div className="flex flex-col gap-2 w-full sm:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                     <button
                       onClick={handleSyncToDrive}
                       disabled={isSyncing}
-                      className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm shrink-0 disabled:opacity-70"
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-70"
                     >
                       {isSyncing ? (
                         <>
@@ -1777,46 +1924,144 @@ export function Admin() {
                       href={formRecord.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm shrink-0"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
                     >
                       <ExternalLink className="w-4 h-4" />
-                      <span>Drive Klasörünü Aç</span>
+                      <span>Drive Klasörü</span>
                     </a>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                  {adminWallPosts.map(post => (
-                    <div key={post.id} className="border border-brand-slate/10 rounded-xl overflow-hidden group bg-white shadow-xs hover:shadow-md transition-shadow">
-                      {post.type === 'video' || (post.content && post.content.startsWith('data:video')) ? (
-                        <div className="aspect-square bg-black overflow-hidden flex items-center justify-center">
-                          <video src={formatMediaUrl(post.content)} controls className="w-full h-full object-contain" />
-                        </div>
-                      ) : post.type === 'image' || (post.content && post.content.startsWith('data:image')) || (post.content && post.content.match(/^(\/uploads|http)/)) ? (
-                        <div className="aspect-square bg-brand-ivory overflow-hidden">
-                          <img src={formatMediaUrl(post.content)} alt="Anı" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                        </div>
+                {/* Batch Action Toolbar */}
+                <div className="bg-white p-4 rounded-2xl border border-brand-slate/10 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={selectAllPosts}
+                      className="px-3.5 py-2 bg-brand-ivory hover:bg-brand-gold/10 text-brand-slate border border-brand-slate/15 rounded-xl text-xs font-bold transition-colors flex items-center gap-2"
+                    >
+                      {selectedPostIds.length === adminWallPosts.length && adminWallPosts.length > 0 ? (
+                        <>
+                          <CheckSquare className="w-4 h-4 text-brand-gold" />
+                          <span>Seçimi Kaldır</span>
+                        </>
                       ) : (
-                        <div className="aspect-square bg-brand-ivory/80 p-4 flex items-center justify-center text-center text-sm italic text-brand-slate">
-                          "{post.content}"
-                        </div>
+                        <>
+                          <Square className="w-4 h-4 text-brand-slate/60" />
+                          <span>Tümünü Seç ({adminWallPosts.length})</span>
+                        </>
                       )}
-                      <div className="p-3 bg-white flex justify-between items-center border-t border-gray-100">
-                        <div>
-                          <span className="text-xs font-semibold block truncate text-brand-slate">{post.guestName || 'Misafir'}</span>
-                          <span className="text-[10px] text-gray-400">{post.timestamp || 'Yeni'}</span>
-                        </div>
-                        <button 
-                          onClick={() => handleDeletePost(post.id)}
-                          className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg transition-colors" 
-                          title="Anıyı Sil"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    </button>
+
+                    {selectedPostIds.length > 0 && (
+                      <span className="bg-amber-100 text-amber-900 border border-amber-300/60 px-3 py-1 rounded-lg text-xs font-bold">
+                        {selectedPostIds.length} Adet Medya Seçildi
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleBatchDownloadZip}
+                      disabled={isDownloadingZip || adminWallPosts.length === 0}
+                      className="flex-1 sm:flex-none px-4 py-2.5 bg-brand-gold hover:bg-brand-gold-light text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
+                    >
+                      <DownloadCloud className={`w-4 h-4 ${isDownloadingZip ? 'animate-bounce' : ''}`} />
+                      <span>
+                        {isDownloadingZip
+                          ? 'ZIP Hazırlanıyor...'
+                          : selectedPostIds.length > 0
+                          ? `Seçilenleri Toplu İndir (${selectedPostIds.length} Öğe ZIP)`
+                          : `Tümünü ZIP İndir (${adminWallPosts.length} Öğe)`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleBatchDelete}
+                      disabled={selectedPostIds.length === 0}
+                      className="flex-1 sm:flex-none px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Seçilenleri Kalıcı Sil ({selectedPostIds.length})</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Media Grid */}
+                {adminWallPosts.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-6">
+                    {adminWallPosts.map(post => {
+                      const isSelected = selectedPostIds.includes(post.id);
+                      return (
+                        <div 
+                          key={post.id} 
+                          className={`relative border rounded-2xl overflow-hidden group bg-white transition-all ${
+                            isSelected ? 'ring-2 ring-brand-gold border-brand-gold shadow-md' : 'border-brand-slate/10 hover:shadow-md'
+                          }`}
+                        >
+                          {/* Selection Checkbox Overlay */}
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectPost(post.id)}
+                            className={`absolute top-3 left-3 z-10 w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
+                              isSelected 
+                                ? 'bg-brand-gold text-white shadow-md scale-105' 
+                                : 'bg-black/40 text-white hover:bg-black/60 backdrop-blur-xs'
+                            }`}
+                            title={isSelected ? "Seçimi Kaldır" : "Seç"}
+                          >
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          </button>
+
+                          {post.type === 'video' || (post.content && post.content.startsWith('data:video')) ? (
+                            <div className="aspect-square bg-black overflow-hidden flex items-center justify-center">
+                              <video src={formatMediaUrl(post.content)} controls className="w-full h-full object-contain" />
+                            </div>
+                          ) : post.type === 'image' || (post.content && post.content.startsWith('data:image')) || (post.content && post.content.match(/^(\/uploads|http)/)) ? (
+                            <div className="aspect-square bg-brand-ivory overflow-hidden cursor-pointer" onClick={() => toggleSelectPost(post.id)}>
+                              <img src={formatMediaUrl(post.content)} alt="Anı" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                            </div>
+                          ) : (
+                            <div className="aspect-square bg-brand-ivory/80 p-4 flex items-center justify-center text-center text-sm italic text-brand-slate cursor-pointer" onClick={() => toggleSelectPost(post.id)}>
+                              "{post.content}"
+                            </div>
+                          )}
+
+                          <div className="p-3 bg-white flex justify-between items-center border-t border-gray-100">
+                            <div className="min-w-0 pr-2">
+                              <span className="text-xs font-bold block truncate text-brand-slate">{post.guestName || 'Misafir'}</span>
+                              <span className="text-[10px] text-gray-400 block">{post.timestamp || 'Yeni'}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadSingleMedia(post)}
+                                className="p-1.5 text-brand-slate/70 hover:text-brand-gold hover:bg-brand-gold/10 rounded-lg transition-colors"
+                                title="İndir"
+                              >
+                                <Download className="w-4 h-4" />
+                              </button>
+                              <button 
+                                type="button"
+                                onClick={() => handleDeletePost(post.id)}
+                                className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors" 
+                                title="Kalıcı Sil"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="bg-white p-12 rounded-2xl border border-brand-slate/10 text-center text-brand-slate/60 text-sm">
+                    Henüz hiç fotoğraf veya video yüklenmemiş. Misafirleriniz davetiye sayfasından anı paylaştıkça burada listelenecektir.
+                  </div>
+                )}
               </div>
             )}
 
