@@ -15,7 +15,7 @@ export function Navbar() {
   const navLinks = [
     { name: "Ana Sayfa", href: "/" },
     { name: "Albümler", href: "/album-giris" },
-    { name: "Şablonlar", href: "/sablonlar" },
+    { name: "Ürünler", href: "/sablonlar" },
     { name: "Sipariş Ver", href: "/siparis" },
     { name: "Yönetim", href: "/yonetim" },
   ];

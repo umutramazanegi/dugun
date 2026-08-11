@@ -263,7 +263,7 @@ export function Invitation() {
       {isPreviewMode && (
         <div className="sticky top-0 z-40 bg-black/80 backdrop-blur-md text-white px-4 py-3 flex items-center justify-between shadow-lg text-xs sm:text-sm border-b border-white/10">
           <Link to="/sablonlar" className="flex items-center gap-1.5 text-white/80 hover:text-white transition-colors font-medium">
-            <ArrowLeft className="w-4 h-4" /> Tüm Şablonlar
+            <ArrowLeft className="w-4 h-4" /> Tüm Ürünler
           </Link>
 
           <div className="flex items-center gap-2">

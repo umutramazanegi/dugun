@@ -34,8 +34,8 @@ export function HandCardRenderer({
         width: 320,
         margin: 1,
         color: {
-          dark: model.theme.styleType === 'navy_gold' || model.theme.styleType === 'black_gold' ? '#0F172A' : '#1E293B',
-          light: '#FFFFFF'
+          dark: model.theme.styleType === 'navy_gold' || model.theme.styleType === 'black_gold' ? '#FFFFFF' : '#1E293B',
+          light: '#00000000'
         }
       })
       .then(url => setQrDataUrl(url))
@@ -138,17 +138,17 @@ export function HandCardRenderer({
 
       {/* QR CODE CONTAINER */}
       <div className="z-10 my-1 relative">
-        <div className={`p-2.5 bg-white rounded-2xl shadow-xl border ${isDark ? 'border-[#D4AF37]/50 shadow-[#D4AF37]/10' : 'border-amber-900/10'} flex items-center justify-center relative`}>
+        <div className={`p-2 flex items-center justify-center relative`}>
           {qrDataUrl ? (
-            <img src={qrDataUrl} alt="QR Code" className="w-28 h-28 sm:w-32 sm:h-32 object-contain rounded-xl" />
+            <img src={qrDataUrl} alt="QR Code" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
           ) : (
-            <div className="w-28 h-28 bg-gray-50 rounded-xl flex items-center justify-center text-xs text-gray-400">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-transparent flex items-center justify-center text-xs text-gray-400">
               <Camera className="w-6 h-6 animate-pulse" />
             </div>
           )}
           {/* Small Camera Overlay Badge */}
-          <div className={`absolute -bottom-2 -right-2 p-1.5 rounded-full shadow-md border ${isDark ? 'bg-[#0B1325] text-[#D4AF37] border-[#D4AF37]' : 'bg-brand-slate text-white border-white'}`}>
-            <Camera className="w-3.5 h-3.5" />
+          <div className={`absolute -bottom-1 -right-1 p-1.5 rounded-full shadow-md border ${isDark ? 'bg-[#0B1325] text-[#D4AF37] border-[#D4AF37]' : 'bg-brand-slate text-white border-white'}`}>
+            <Camera className="w-3 h-3" />
           </div>
         </div>
       </div>

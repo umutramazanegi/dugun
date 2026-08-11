@@ -260,41 +260,45 @@ export function Admin() {
       });
   };
 
-  const handleDeletePost = async (id: number | string) => {
-    if (!confirm('Bu anı paylaşımını kalıcı olarak silmek istediğinize emin misiniz? (Google Drive ve Sunucudan silinecektir)')) return;
-    
-    let token = await getAccessToken();
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | string | null>(null);
+  const [isDeletingAdmin, setIsDeletingAdmin] = useState(false);
+  const [batchDeleteConfirm, setBatchDeleteConfirm] = useState(false);
+
+  const confirmDeletePost = async () => {
+    if (!deleteConfirmId) return;
+    setIsDeletingAdmin(true);
+    let token: string | null = null;
     try {
-      if (!token) {
-        // Attempt to get token for Drive deletion, ignore if fails
-        const res = await googleSignIn().catch(() => null);
-        if (res?.accessToken) token = res.accessToken;
-      }
+      token = await getAccessToken().catch(() => null);
     } catch (e) {
-      console.warn("Could not get Google auth token for drive deletion", e);
+      console.warn("Could not get auth token", e);
     }
 
     try {
-      const response = await fetch(`/api/posts/${id}`, { 
+      const response = await fetch(`/api/posts/${deleteConfirmId}`, { 
         method: 'DELETE',
         headers: token ? {
           'Authorization': `Bearer ${token}`
         } : {}
       });
       if (response.ok) {
-        setAdminWallPosts(prev => prev.filter(p => p.id !== id));
-        setSelectedPostIds(prev => prev.filter(item => item !== id));
+        setAdminWallPosts(prev => prev.filter(p => String(p.id) !== String(deleteConfirmId)));
+        setSelectedPostIds(prev => prev.filter(item => String(item) !== String(deleteConfirmId)));
       } else {
         const errData = await response.json().catch(() => null);
         alert('Silme sırasında hata oluştu: ' + (errData?.error || 'Bilinmeyen hata'));
-        setAdminWallPosts(prev => prev.filter(p => p.id !== id));
-        setSelectedPostIds(prev => prev.filter(item => item !== id));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setAdminWallPosts(prev => prev.filter(p => p.id !== id));
-      setSelectedPostIds(prev => prev.filter(item => item !== id));
+      alert('Silme işlemi başarısız oldu: ' + (err.message || 'Sunucu hatası'));
+    } finally {
+      setIsDeletingAdmin(false);
+      setDeleteConfirmId(null);
     }
+  };
+
+  const handleDeletePost = (id: number | string) => {
+    setDeleteConfirmId(id);
   };
 
   // Batch selection & Download State
@@ -315,22 +319,14 @@ export function Admin() {
     }
   };
 
-  const handleBatchDelete = async () => {
-    if (selectedPostIds.length === 0) {
-      alert('Lütfen silinecek en az bir medya öğesi seçiniz.');
-      return;
-    }
-
-    if (!confirm(`Seçtiğiniz ${selectedPostIds.length} adet fotoğraf/videoyu kalıcı olarak silmek istediğinize emin misiniz? (Sunucu ve Google Drive'dan kaldırılacaktır)`)) return;
-
-    let token = await getAccessToken();
+  const confirmBatchDelete = async () => {
+    if (selectedPostIds.length === 0) return;
+    setIsDeletingAdmin(true);
+    let token: string | null = null;
     try {
-      if (!token) {
-        const res = await googleSignIn().catch(() => null);
-        if (res?.accessToken) token = res.accessToken;
-      }
+      token = await getAccessToken().catch(() => null);
     } catch (e) {
-      console.warn("Could not get Google auth token for drive deletion", e);
+      console.warn("Could not get auth token", e);
     }
 
     try {
@@ -345,17 +341,27 @@ export function Admin() {
 
       if (response.ok) {
         alert(`${selectedPostIds.length} adet medya kalıcı olarak silindi.`);
-        setAdminWallPosts(prev => prev.filter(p => !selectedPostIds.includes(p.id)));
+        const selectedStrIds = selectedPostIds.map(String);
+        setAdminWallPosts(prev => prev.filter(p => !selectedStrIds.includes(String(p.id))));
         setSelectedPostIds([]);
       } else {
         const errData = await response.json().catch(() => null);
         alert('Toplu silme hatası: ' + (errData?.error || 'Bilinmeyen hata'));
-        setAdminWallPosts(prev => prev.filter(p => !selectedPostIds.includes(p.id)));
-        setSelectedPostIds([]);
       }
-    } catch (err) {
-      alert('Toplu silme gerçekleştirilirken bir sorun oluştu.');
+    } catch (err: any) {
+      alert('Toplu silme gerçekleştirilirken bir sorun oluştu: ' + (err.message || 'Sunucu hatası'));
+    } finally {
+      setIsDeletingAdmin(false);
+      setBatchDeleteConfirm(false);
     }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedPostIds.length === 0) {
+      alert('Lütfen silinecek en az bir medya öğesi seçiniz.');
+      return;
+    }
+    setBatchDeleteConfirm(true);
   };
 
   const handleDownloadSingleMedia = async (post: any) => {
@@ -2045,7 +2051,10 @@ export function Admin() {
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => handleDownloadSingleMedia(post)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownloadSingleMedia(post);
+                                }}
                                 className="p-1.5 text-brand-slate/70 hover:text-brand-gold hover:bg-brand-gold/10 rounded-lg transition-colors"
                                 title="İndir"
                               >
@@ -2053,7 +2062,10 @@ export function Admin() {
                               </button>
                               <button 
                                 type="button"
-                                onClick={() => handleDeletePost(post.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeletePost(post.id);
+                                }}
                                 className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors" 
                                 title="Kalıcı Sil"
                               >
@@ -2127,6 +2139,92 @@ export function Admin() {
         slug={formRecord.slug}
         selectedModelId={formRecord.handCardModelId || 'bahce-sage'}
       />
+
+      {/* Delete Confirmation Modal (Single Post) */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-6 text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Silmek İstediğinize Emin Misiniz?</h3>
+              <p className="text-sm text-gray-500">
+                Seçtiğiniz bu medya öğesi kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+              </p>
+            </div>
+            
+            <div className="flex border-t border-gray-100 bg-gray-50/50">
+              <button 
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                disabled={isDeletingAdmin}
+                className="flex-1 px-4 py-4 text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors border-r border-gray-100"
+              >
+                İptal
+              </button>
+              <button 
+                type="button"
+                onClick={confirmDeletePost}
+                disabled={isDeletingAdmin}
+                className="flex-1 px-4 py-4 text-sm font-bold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center gap-2"
+              >
+                {isDeletingAdmin ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Siliniyor...
+                  </>
+                ) : (
+                  'Sil'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Delete Confirmation Modal */}
+      {batchDeleteConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-6 text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Toplu Silme Onayı</h3>
+              <p className="text-sm text-gray-500">
+                Seçtiğiniz <span className="font-bold text-brand-slate">{selectedPostIds.length}</span> adet fotoğraf/video kalıcı olarak silinecektir. Emin misiniz?
+              </p>
+            </div>
+            
+            <div className="flex border-t border-gray-100 bg-gray-50/50">
+              <button 
+                type="button"
+                onClick={() => setBatchDeleteConfirm(false)}
+                disabled={isDeletingAdmin}
+                className="flex-1 px-4 py-4 text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors border-r border-gray-100"
+              >
+                İptal
+              </button>
+              <button 
+                type="button"
+                onClick={confirmBatchDelete}
+                disabled={isDeletingAdmin}
+                className="flex-1 px-4 py-4 text-sm font-bold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center gap-2"
+              >
+                {isDeletingAdmin ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Siliniyor...
+                  </>
+                ) : (
+                  'Sil'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

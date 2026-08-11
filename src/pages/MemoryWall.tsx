@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw } from "lucide-react";
+import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { defaultWeddingConfigs } from "../data/weddingConfigs";
 import { formatMediaUrl } from "../lib/utils";
 
@@ -25,6 +25,8 @@ export function MemoryWall() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const [driveFolderUrl, setDriveFolderUrl] = useState<string>(
     "https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link"
@@ -82,11 +84,9 @@ export function MemoryWall() {
     if (!file) return;
 
     setSelectedFile(file);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setFilePreview(event.target?.result as string);
-    };
-    reader.readAsDataURL(file);
+    // Videolarda veya büyük dosyalarda tarayıcının donmasını engellemek için URL.createObjectURL kullanılır
+    const url = URL.createObjectURL(file);
+    setFilePreview(url);
   };
 
   const handleSharePost = async () => {
@@ -136,20 +136,7 @@ export function MemoryWall() {
 
       const data = await response.json();
 
-      if (data.success) {
-        const newPost: PostItem = {
-          id: data.id || Date.now(),
-          guestName: guestName.trim(),
-          type: postType,
-          content: data.post?.content || filePreview || note.trim(),
-          timestamp: 'Az önce'
-        };
-
-        setPosts(prev => [newPost, ...prev]);
-        if (data.driveFolderUrl) {
-          setDriveFolderUrl(data.driveFolderUrl);
-        }
-
+      if (response.ok && data.success) {
         // Reset form
         setGuestName("");
         setNote("");
@@ -157,33 +144,50 @@ export function MemoryWall() {
         setSelectedFile(null);
         setIsUploadOpen(false);
 
-        // Show toast
-        setSuccessToast("Anınız başarıyla paylaşıldı! ✨");
+        if (data.driveFolderUrl) {
+          setDriveFolderUrl(data.driveFolderUrl);
+        }
+
+        // Re-fetch posts from DB so state is always 100% in sync with database
+        loadPostsAndConfig();
+
+        // Show success toast
+        setSuccessToast("Anınız başarıyla paylaşıldı ve kaydedildi! ✨");
         setTimeout(() => setSuccessToast(null), 7000);
       } else {
-        alert("Paylaşım yapılamadı, lütfen tekrar deneyin.");
+        alert(data.error || "Paylaşım yapılamadı, lütfen tekrar deneyin.");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Post share error:", err);
-      // Fallback local update
-      const newPost: PostItem = {
-        id: Date.now(),
-        guestName: guestName.trim(),
-        type: filePreview ? 'image' : 'text',
-        content: filePreview || note.trim(),
-        timestamp: 'Az önce'
-      };
-      setPosts(prev => [newPost, ...prev]);
-      setGuestName("");
-      setNote("");
-      setFilePreview(null);
-      setSelectedFile(null);
-      setIsUploadOpen(false);
-      setSuccessToast("Anınız başarıyla paylaşıldı ve kaydedildi! ✨");
-      setTimeout(() => setSuccessToast(null), 6000);
+      alert(`Anı kaydedilirken bir hata oluştu: ${err.message || "Lütfen tekrar deneyin."}`);
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteConfirmId) return;
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`/api/posts/${deleteConfirmId}`, { method: 'DELETE' });
+      if (response.ok) {
+        setPosts(prev => prev.filter(p => String(p.id) !== String(deleteConfirmId)));
+        setSuccessToast("Anı kalıcı olarak silindi.");
+        setTimeout(() => setSuccessToast(null), 4000);
+      } else {
+        const errData = await response.json().catch(() => null);
+        alert('Silme sırasında hata oluştu: ' + (errData?.error || 'Bilinmeyen hata'));
+      }
+    } catch (err: any) {
+      alert('Silme işlemi gerçekleştirilemedi: ' + (err.message || 'Hata'));
+    } finally {
+      setIsDeleting(false);
+      setDeleteConfirmId(null);
+    }
+  };
+
+  const handleDeletePost = (id: number | string) => {
+    setDeleteConfirmId(id);
   };
 
   return (
@@ -301,7 +305,20 @@ export function MemoryWall() {
               
               <div className="flex justify-between items-center px-1 pt-1 border-t border-gray-100">
                 <span className="font-semibold text-xs text-brand-slate">{post.guestName || 'Misafir'}</span>
-                <span className="text-[10px] text-brand-slate/50 font-medium">{post.timestamp || 'Yeni'}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-brand-slate/50 font-medium">{post.timestamp || 'Yeni'}</span>
+                  <button 
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeletePost(post.id);
+                    }}
+                    className="p-1 text-gray-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors" 
+                    title="Kalıcı Sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -443,6 +460,49 @@ export function MemoryWall() {
                     <span>Paylaş</span>
                     <Heart className="w-4 h-4 fill-current" />
                   </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-6 text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Silmek İstediğinize Emin Misiniz?</h3>
+              <p className="text-sm text-gray-500">
+                Seçtiğiniz bu anı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+              </p>
+            </div>
+            
+            <div className="flex border-t border-gray-100 bg-gray-50/50">
+              <button 
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                disabled={isDeleting}
+                className="flex-1 px-4 py-4 text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors border-r border-gray-100"
+              >
+                İptal
+              </button>
+              <button 
+                type="button"
+                onClick={confirmDelete}
+                disabled={isDeleting}
+                className="flex-1 px-4 py-4 text-sm font-bold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center gap-2"
+              >
+                {isDeleting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Siliniyor...
+                  </>
+                ) : (
+                  'Sil'
                 )}
               </button>
             </div>

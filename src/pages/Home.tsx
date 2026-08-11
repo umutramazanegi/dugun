@@ -53,7 +53,7 @@ export function Home() {
               </Link>
               <Link to="/sablonlar" className="bg-white border border-brand-gold/30 text-brand-slate px-8 py-4 rounded-xl font-bold flex flex-col items-start hover:bg-brand-ivory transition-all shadow-sm">
                 <span className="text-[10px] uppercase tracking-widest opacity-60">Tüm Tasarımlar</span>
-                <span className="text-lg">Şablonları İncele</span>
+                <span className="text-lg">Ürünleri İncele</span>
               </Link>
             </div>
             

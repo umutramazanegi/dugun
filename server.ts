@@ -11,10 +11,19 @@ import { runMigrations } from './migrate';
 
 dotenv.config();
 
+// Ensure upload directory exists
+const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
 // Multer setup for local file uploads
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, 'public/uploads/');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    cb(null, uploadsDir);
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
@@ -237,15 +246,35 @@ async function startServer() {
       const pool = await getConnection();
       
       const targetSlug = weddingSlug || 'umut-ayse';
+      let invId: number;
+      let driveFolderUrl = 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
+
       const invResult = await pool.request()
         .input('slug', sql.VarChar, targetSlug)
         .query('SELECT id, driveFolderUrl FROM Invitations WHERE slug = @slug');
         
       if (invResult.recordset.length === 0) {
-        return res.status(404).json({ error: 'Davetiye bulunamadı' });
+        // Auto-create invitation record if not existing
+        const bride = targetSlug.split('-')[0] ? (targetSlug.split('-')[0].charAt(0).toUpperCase() + targetSlug.split('-')[0].slice(1)) : 'Gelin';
+        const groom = targetSlug.split('-')[1] ? (targetSlug.split('-')[1].charAt(0).toUpperCase() + targetSlug.split('-')[1].slice(1)) : 'Damat';
+        
+        const createInvRes = await pool.request()
+          .input('slug', sql.VarChar, targetSlug)
+          .input('brideName', sql.NVarChar, bride)
+          .input('groomName', sql.NVarChar, groom)
+          .input('templateId', sql.VarChar, 'gokyuzu')
+          .input('pin', sql.VarChar, '1234')
+          .query(`
+            INSERT INTO Invitations (slug, brideName, groomName, templateId, pin) 
+            OUTPUT INSERTED.id, INSERTED.driveFolderUrl
+            VALUES (@slug, @brideName, @groomName, @templateId, @pin)
+          `);
+        invId = createInvRes.recordset[0]?.id;
+        driveFolderUrl = createInvRes.recordset[0]?.driveFolderUrl || driveFolderUrl;
+      } else {
+        invId = invResult.recordset[0].id;
+        driveFolderUrl = invResult.recordset[0].driveFolderUrl || driveFolderUrl;
       }
-      const invId = invResult.recordset[0].id;
-      const driveFolderUrl = invResult.recordset[0].driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
 
       const finalContent = content || note || '';
       const finalGuestName = guestName || 'Misafir';
@@ -273,26 +302,55 @@ async function startServer() {
         driveFolderUrl 
       });
     } catch (err) {
+      console.error('Error posting memory:', err);
       res.status(500).json({ error: (err as Error).message });
     }
   });
 
-  app.post('/api/posts/upload', upload.single('file'), async (req, res) => {
+  app.post('/api/posts/upload', (req, res, next) => {
+    upload.single('file')(req, res, (err) => {
+      if (err) {
+        console.error('Multer file upload error:', err);
+        return res.status(400).json({ error: err.message || 'Dosya yüklenemedi' });
+      }
+      next();
+    });
+  }, async (req, res) => {
     try {
       const { guestName, type, note, weddingSlug } = req.body;
       const file = req.file;
       const pool = await getConnection();
       
       const targetSlug = weddingSlug || 'umut-ayse';
+      let invId: number;
+      let driveFolderUrl = 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
+
       const invResult = await pool.request()
         .input('slug', sql.VarChar, targetSlug)
         .query('SELECT id, driveFolderUrl FROM Invitations WHERE slug = @slug');
         
       if (invResult.recordset.length === 0) {
-        return res.status(404).json({ error: 'Davetiye bulunamadı' });
+        // Auto-create invitation record if not existing
+        const bride = targetSlug.split('-')[0] ? (targetSlug.split('-')[0].charAt(0).toUpperCase() + targetSlug.split('-')[0].slice(1)) : 'Gelin';
+        const groom = targetSlug.split('-')[1] ? (targetSlug.split('-')[1].charAt(0).toUpperCase() + targetSlug.split('-')[1].slice(1)) : 'Damat';
+
+        const createInvRes = await pool.request()
+          .input('slug', sql.VarChar, targetSlug)
+          .input('brideName', sql.NVarChar, bride)
+          .input('groomName', sql.NVarChar, groom)
+          .input('templateId', sql.VarChar, 'gokyuzu')
+          .input('pin', sql.VarChar, '1234')
+          .query(`
+            INSERT INTO Invitations (slug, brideName, groomName, templateId, pin) 
+            OUTPUT INSERTED.id, INSERTED.driveFolderUrl
+            VALUES (@slug, @brideName, @groomName, @templateId, @pin)
+          `);
+        invId = createInvRes.recordset[0]?.id;
+        driveFolderUrl = createInvRes.recordset[0]?.driveFolderUrl || driveFolderUrl;
+      } else {
+        invId = invResult.recordset[0].id;
+        driveFolderUrl = invResult.recordset[0].driveFolderUrl || driveFolderUrl;
       }
-      const invId = invResult.recordset[0].id;
-      const driveFolderUrl = invResult.recordset[0].driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link';
 
       let finalContent = note || '';
       if (file) {
@@ -324,7 +382,7 @@ async function startServer() {
         driveFolderUrl 
       });
     } catch (err) {
-      console.error(err);
+      console.error('Error uploading memory file:', err);
       res.status(500).json({ error: (err as Error).message });
     }
   });
@@ -420,9 +478,14 @@ async function startServer() {
     try {
       const authHeader = req.headers.authorization;
       const pool = await getConnection();
+      const postId = parseInt(req.params.id, 10);
+      
+      if (isNaN(postId)) {
+        return res.status(400).json({ error: 'Geçersiz ID' });
+      }
       
       const result = await pool.request()
-        .input('id', sql.Int, req.params.id)
+        .input('id', sql.Int, postId)
         .query('SELECT content FROM Gallery WHERE id = @id');
         
       if (result.recordset.length > 0) {
@@ -432,7 +495,7 @@ async function startServer() {
         if (content && content.startsWith('/uploads/')) {
            const localPath = path.join(process.cwd(), 'public', content);
            if (fs.existsSync(localPath)) {
-               fs.unlinkSync(localPath);
+               try { fs.unlinkSync(localPath); } catch (e) {}
            }
         }
         
@@ -452,7 +515,7 @@ async function startServer() {
       }
 
       await pool.request()
-        .input('id', sql.Int, req.params.id)
+        .input('id', sql.Int, postId)
         .query('DELETE FROM Gallery WHERE id = @id');
       res.json({ success: true });
     } catch (err) {
@@ -473,8 +536,9 @@ async function startServer() {
 
       // Get contents for filesystem/drive deletion
       for (const id of ids) {
+        const numericId = parseInt(id, 10);
         const result = await pool.request()
-          .input('id', sql.Int, id)
+          .input('id', sql.Int, numericId)
           .query('SELECT content FROM Gallery WHERE id = @id');
 
         if (result.recordset.length > 0) {
@@ -500,7 +564,7 @@ async function startServer() {
         }
 
         await pool.request()
-          .input('id', sql.Int, id)
+          .input('id', sql.Int, numericId)
           .query('DELETE FROM Gallery WHERE id = @id');
       }
 

@@ -4,12 +4,15 @@ import { templates } from "../data/mockData";
 import { handCardModels, HandCardModel } from "../data/handCardModels";
 import { HandCardRenderer } from "../components/HandCardRenderer";
 import { HandCardPrintModal } from "../components/HandCardPrintModal";
+import { HandCardSidebar } from "../components/HandCardSidebar";
+import { useCart } from "../context/CartContext";
 import { SchemaPreviewCard } from "../components/SchemaPreviewCard";
 import { getSchemaConfig } from "../schemas/registry";
 import { Eye, CheckCircle, Sparkles, QrCode, Layers, Check } from "lucide-react";
 
 export function Templates() {
   const navigate = useNavigate();
+  const { items, total } = useCart();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>("kus-civiltisi");
   const [mainTab, setMainTab] = useState<'digital' | 'cards'>('digital');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tümü');
@@ -62,7 +65,7 @@ export function Templates() {
               <span className="text-xs font-bold text-brand-gold tracking-[0.2em] uppercase block mb-1">
                 DİJİTAL TASARIMLAR
               </span>
-              <h1 className="text-3xl md:text-5xl font-serif text-brand-slate mb-3">Davetiye Şablonları</h1>
+              <h1 className="text-3xl md:text-5xl font-serif text-brand-slate mb-3">Davetiye ve Ürünler</h1>
               <p className="text-brand-slate/60 font-light max-w-2xl mx-auto text-sm sm:text-base">
                 Tarzınıza en uygun tasarımı seçin. Seçtiğiniz şablon, anı duvarı ve masa kartlarınızla bir bütün olarak tasarlanır.
               </p>
@@ -208,62 +211,10 @@ export function Templates() {
       </div>
 
       {/* DETAY MODAL FOR CUSTOMERS */}
-      {previewCardModel && (
-        <div className="fixed inset-0 z-[100] bg-brand-slate/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 relative shadow-2xl border border-brand-gold/30">
-            
-            <button
-              onClick={() => setPreviewCardModel(null)}
-              className="absolute top-4 right-4 p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full transition-colors text-lg font-bold"
-            >
-              &times;
-            </button>
-
-            <div className="text-center mb-6">
-              <span className="text-xs font-bold text-brand-gold uppercase tracking-widest block mb-1">
-                EL KART BAKIŞI
-              </span>
-              <h2 className="font-serif text-2xl sm:text-3xl text-brand-slate">{previewCardModel.name}</h2>
-              <p className="text-xs text-brand-slate/60 mt-1">{previewCardModel.description}</p>
-            </div>
-
-            <div className="flex justify-center mb-6">
-              <HandCardRenderer
-                model={previewCardModel}
-                brideName="GİZEM"
-                groomName="KAAN"
-                qrUrl={`${window.location.origin}/ani-duvari/umut-ayse`}
-                className="w-full max-w-sm shadow-xl"
-              />
-            </div>
-
-            <div className="bg-brand-ivory p-4 rounded-2xl border border-brand-slate/10 space-y-2 text-xs mb-6">
-              <div className="font-bold text-brand-slate">Paket & Baskı Bilgileri:</div>
-              <ul className="list-disc list-inside space-y-1 text-brand-slate/80 font-light">
-                <li>Tam paket siparişlerinde <strong>50 adet fiziksel QR el kartı</strong> hediyemizdir.</li>
-                <li>Dilerseniz ekstra adet veya farklı boyutlarda (10x10 cm, 12x12 cm) ürettirebilirsiniz.</li>
-                <li>Kartların üzerindeki QR kod misafirlerinizi doğrudan size özel Canlı Anı Duvarına yönlendirir.</li>
-              </ul>
-            </div>
-
-            <div className="flex items-center justify-end gap-3">
-              <button
-                onClick={() => setPreviewCardModel(null)}
-                className="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-medium text-xs uppercase"
-              >
-                Kapat
-              </button>
-              <Link
-                to={`/siparis?elKarti=${previewCardModel.id}`}
-                className="px-6 py-2.5 rounded-xl bg-brand-gold text-white font-medium text-xs uppercase shadow-md hover:bg-brand-gold-light"
-              >
-                Bu Kartı Seç
-              </Link>
-            </div>
-
-          </div>
-        </div>
-      )}
+      <HandCardSidebar 
+        model={previewCardModel} 
+        onClose={() => setPreviewCardModel(null)} 
+      />
 
       {/* PRINT MODAL */}
       <HandCardPrintModal
@@ -275,8 +226,28 @@ export function Templates() {
       />
 
 
-      {/* Sticky Bottom Bar for Selection */}
-      {selectedTemplateId && (
+      {/* Sticky Bottom Bar for Cart or Selection */}
+      {items.length > 0 ? (
+        <div className="fixed bottom-0 left-0 right-0 bg-[#B07D8B] text-white backdrop-blur-md shadow-[0_-8px_30px_rgba(0,0,0,0.15)] z-50 animate-fade-in-up py-4 px-4">
+          <div className="max-w-4xl mx-auto flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center font-bold">
+                {items.length}
+              </div>
+              <div>
+                <div className="text-xs font-medium uppercase tracking-wider text-white/80">Sepetinizde ürün var</div>
+                <div className="font-bold text-lg">{total.toLocaleString()} TL</div>
+              </div>
+            </div>
+            <Link 
+              to="/sepetim"
+              className="px-6 py-2.5 rounded-xl bg-white text-[#B07D8B] font-bold text-sm text-center transition-all shadow-md hover:bg-gray-50"
+            >
+              Sepete Git
+            </Link>
+          </div>
+        </div>
+      ) : selectedTemplateId && mainTab === 'digital' ? (
         <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-brand-gold/30 shadow-[0_-8px_30px_rgba(0,0,0,0.1)] z-50 animate-fade-in-up py-3.5 px-4">
           <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
             <div className="text-center sm:text-left flex items-center gap-2">
@@ -303,7 +274,7 @@ export function Templates() {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
