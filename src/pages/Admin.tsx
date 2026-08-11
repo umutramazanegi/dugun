@@ -545,6 +545,8 @@ export function Admin() {
       fetchWallPosts();
 
       if (userRole === 'admin') {
+        fetchUsers();
+        fetchPlatformStats();
         fetch('/api/settings')
           .then(res => res.json())
           .then(data => {
@@ -1902,34 +1904,36 @@ export function Admin() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                    <button
-                      onClick={handleSyncToDrive}
-                      disabled={isSyncing}
-                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-70"
-                    >
-                      {isSyncing ? (
-                        <>
-                          <RefreshCw className="w-4 h-4 animate-spin" />
-                          <span>Eşitleniyor...</span>
-                        </>
-                      ) : (
-                        <>
-                          <RefreshCw className="w-4 h-4" />
-                          <span>Google Drive'a Yedekle</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href={formRecord.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span>Drive Klasörü</span>
-                    </a>
-                  </div>
+                  {userRole === 'admin' && (
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                      <button
+                        onClick={handleSyncToDrive}
+                        disabled={isSyncing}
+                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-70"
+                      >
+                        {isSyncing ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Eşitleniyor...</span>
+                          </>
+                        ) : (
+                          <>
+                            <RefreshCw className="w-4 h-4" />
+                            <span>Google Drive'a Yedekle</span>
+                          </>
+                        )}
+                      </button>
+                      <a
+                        href={formRecord.driveFolderUrl || 'https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Drive Klasörü</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 {/* Batch Action Toolbar */}
