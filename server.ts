@@ -59,14 +59,38 @@ async function startServer() {
       const { username, password } = req.body;
       const pool = await getConnection();
       
+      // Auto-repair assignedSlug column if missing
+      try {
+        await pool.request().query("IF COL_LENGTH('Users', 'assignedSlug') IS NULL ALTER TABLE Users ADD assignedSlug VARCHAR(100);");
+      } catch (colErr) {
+        console.warn("Could not alter Users table for assignedSlug:", colErr);
+      }
+
       // 1. Check Users table (Admin / Company)
-      const userResult = await pool.request()
-        .input('username', sql.NVarChar, username)
-        .input('password', sql.NVarChar, password)
-        .query('SELECT id, username, role, assignedSlug FROM Users WHERE username = @username AND password = @password');
+      let userResult;
+      try {
+        userResult = await pool.request()
+          .input('username', sql.NVarChar, username)
+          .input('password', sql.NVarChar, password)
+          .query('SELECT id, username, role, assignedSlug FROM Users WHERE username = @username AND password = @password');
+      } catch (err) {
+        userResult = await pool.request()
+          .input('username', sql.NVarChar, username)
+          .input('password', sql.NVarChar, password)
+          .query('SELECT id, username, role FROM Users WHERE username = @username AND password = @password');
+      }
         
       if (userResult.recordset.length > 0) {
-        return res.json({ success: true, user: userResult.recordset[0] });
+        const u = userResult.recordset[0];
+        return res.json({ 
+          success: true, 
+          user: {
+            id: u.id,
+            username: u.username,
+            role: u.role,
+            assignedSlug: u.assignedSlug || null
+          } 
+        });
       }
 
       // 2. Check Invitations table (Couple Login via slug and PIN)

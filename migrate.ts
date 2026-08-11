@@ -27,12 +27,16 @@ export async function runMigrations() {
       { name: 'createdAt', type: 'DATETIME DEFAULT GETDATE()' }
     ];
     for (const col of userColumns) {
-      await pool.request().query(`
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = '${col.name}')
-        BEGIN
-          ALTER TABLE Users ADD ${col.name} ${col.type};
-        END
-      `);
+      try {
+        await pool.request().query(`
+          IF COL_LENGTH('Users', '${col.name}') IS NULL
+          BEGIN
+            ALTER TABLE Users ADD ${col.name} ${col.type};
+          END
+        `);
+      } catch (colErr) {
+        console.warn(`Users column check error for ${col.name}:`, colErr);
+      }
     }
 
     // 2. Invitations (Davetiyeler) - Table structure creation
@@ -71,12 +75,16 @@ export async function runMigrations() {
     ];
 
     for (const col of columns) {
-      await pool.request().query(`
-        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Invitations') AND name = '${col.name}')
-        BEGIN
-          ALTER TABLE Invitations ADD ${col.name} ${col.type};
-        END
-      `);
+      try {
+        await pool.request().query(`
+          IF COL_LENGTH('Invitations', '${col.name}') IS NULL
+          BEGIN
+            ALTER TABLE Invitations ADD ${col.name} ${col.type};
+          END
+        `);
+      } catch (colErr) {
+        console.warn(`Invitations column check error for ${col.name}:`, colErr);
+      }
     }
 
     // 4. Seed initial records into Invitations (now that all columns are guaranteed to exist)

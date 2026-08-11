@@ -98,7 +98,6 @@ export function Templates() {
                     isSelected={isSelected}
                     onSelect={() => {
                       setSelectedTemplateId(template.id);
-                      navigate(`/siparis?sablon=${template.id}`);
                     }}
                     onPreview={() => {
                       navigate(`/davetiye/${template.id}?mode=preview`);
@@ -278,24 +277,28 @@ export function Templates() {
 
       {/* Sticky Bottom Bar for Selection */}
       {selectedTemplateId && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-brand-gold/20 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50 animate-fade-in-up py-4 px-4">
-          <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="text-center sm:text-left">
-              <span className="text-xs text-brand-slate/60 font-medium">Seçilen: </span>
-              <span className="font-serif text-brand-gold font-bold">{templates.find(t => t.id === selectedTemplateId)?.name}</span>
+        <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-brand-gold/30 shadow-[0_-8px_30px_rgba(0,0,0,0.1)] z-50 animate-fade-in-up py-3.5 px-4">
+          <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
+            <div className="text-center sm:text-left flex items-center gap-2">
+              <span className="text-xs text-brand-slate/60 font-medium uppercase tracking-wider">Seçilen Tasarım:</span>
+              <span className="font-serif text-brand-gold font-bold text-base sm:text-lg">
+                {templates.find(t => t.id === selectedTemplateId)?.name || 'Kuş Cıvıltısı'}
+              </span>
             </div>
-            <div className="flex w-full sm:w-auto items-center gap-3">
+            <div className="flex w-full sm:w-auto items-center gap-2.5">
               <Link 
                 to={`/davetiye/${selectedTemplateId}?mode=preview`}
-                className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-[#FDFBF7] text-brand-slate border border-[#F2E8D5] font-medium text-sm text-center transition-all shadow-sm hover:bg-[#F2E8D5]/50"
+                className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-brand-slate font-bold text-xs sm:text-sm text-center transition-all flex items-center justify-center gap-1.5 border border-gray-200 shadow-xs"
               >
-                Tasarımı İncele &rarr;
+                <Eye className="w-4 h-4 text-brand-gold" />
+                <span>Tasarımı İncele</span>
               </Link>
               <Link 
                 to={`/siparis?sablon=${selectedTemplateId}`}
-                className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-[#3B3A36] text-white font-medium text-sm text-center transition-all shadow-sm hover:bg-[#2A2926]"
+                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-white font-bold text-xs sm:text-sm text-center transition-all flex items-center justify-center gap-1.5 shadow-md"
               >
-                Siparişe geç &rarr;
+                <span>Siparişe Geç</span>
+                <span>&rarr;</span>
               </Link>
             </div>
           </div>
