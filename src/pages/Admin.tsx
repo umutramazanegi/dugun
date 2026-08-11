@@ -1,7 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Users, Image as ImageIcon, Settings, Download, Trash2, Lock, Check, Edit3, Plus, ExternalLink, Sparkles, Heart, FileText, Landmark, Calendar, MapPin, Music, Printer, QrCode, RefreshCw, CheckSquare, Square, DownloadCloud } from "lucide-react";
 import JSZip from "jszip";
-import { memoryWallPosts } from "../data/mockData";
 import { extractDriveId, formatAudioUrl, formatMediaUrl } from "../lib/utils";
 import { handCardModels } from "../data/handCardModels";
 import { HandCardPrintModal } from "../components/HandCardPrintModal";
@@ -69,7 +68,7 @@ export function Admin() {
   const [invitationsList, setInvitationsList] = useState<InvitationRecord[]>([]);
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [adminWallPosts, setAdminWallPosts] = useState<any[]>(memoryWallPosts);
+  const [adminWallPosts, setAdminWallPosts] = useState<any[]>([]);
 
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -250,11 +249,15 @@ export function Admin() {
     fetch(`/api/posts/${targetSlug}`)
       .then(res => res.ok ? res.json() : [])
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setAdminWallPosts(data);
+        } else {
+          setAdminWallPosts([]);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setAdminWallPosts([]);
+      });
   };
 
   const handleDeletePost = async (id: number | string) => {
@@ -512,6 +515,7 @@ export function Admin() {
     });
 
     fetchRsvps(item.slug);
+    fetchWallPosts(item.slug);
   };
 
   const handleStartNewInvitation = () => {

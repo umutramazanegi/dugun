@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw } from "lucide-react";
-import { memoryWallPosts as initialMockPosts } from "../data/mockData";
 import { defaultWeddingConfigs } from "../data/weddingConfigs";
 import { formatMediaUrl } from "../lib/utils";
 
@@ -17,7 +16,7 @@ export function MemoryWall() {
   const { slug } = useParams<{ slug: string }>();
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [coupleName, setCoupleName] = useState<string>("");
-  const [posts, setPosts] = useState<PostItem[]>(initialMockPosts);
+  const [posts, setPosts] = useState<PostItem[]>([]);
   
   // Upload form state
   const [guestName, setGuestName] = useState("");
@@ -63,11 +62,15 @@ export function MemoryWall() {
     fetch(`/api/posts/${currentSlug}`)
       .then(res => res.ok ? res.json() : [])
       .then((dbPosts: PostItem[]) => {
-        if (dbPosts && dbPosts.length > 0) {
+        if (Array.isArray(dbPosts)) {
           setPosts(dbPosts);
+        } else {
+          setPosts([]);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setPosts([]);
+      });
   };
 
   useEffect(() => {
