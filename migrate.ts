@@ -12,12 +12,28 @@ export async function runMigrations() {
           id INT IDENTITY(1,1) PRIMARY KEY,
           username NVARCHAR(100) UNIQUE,
           password NVARCHAR(255),
-          role VARCHAR(20)
+          role VARCHAR(20),
+          assignedSlug VARCHAR(100),
+          createdAt DATETIME DEFAULT GETDATE()
         );
-        INSERT INTO Users (username, password, role) VALUES ('admin', 'admin', 'admin');
-        INSERT INTO Users (username, password, role) VALUES ('misafir', 'misafir', 'company');
+        INSERT INTO Users (username, password, role, assignedSlug) VALUES ('admin', 'admin', 'admin', 'umut-ayse');
+        INSERT INTO Users (username, password, role, assignedSlug) VALUES ('misafir', 'misafir', 'company', 'ayse-mert');
       END
     `);
+
+    // Ensure columns exist on Users table if created earlier
+    const userColumns = [
+      { name: 'assignedSlug', type: 'VARCHAR(100)' },
+      { name: 'createdAt', type: 'DATETIME DEFAULT GETDATE()' }
+    ];
+    for (const col of userColumns) {
+      await pool.request().query(`
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = '${col.name}')
+        BEGIN
+          ALTER TABLE Users ADD ${col.name} ${col.type};
+        END
+      `);
+    }
 
     // 2. Invitations (Davetiyeler) - Table structure creation
     await pool.request().query(`

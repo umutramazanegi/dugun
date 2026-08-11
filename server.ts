@@ -63,7 +63,7 @@ async function startServer() {
       const userResult = await pool.request()
         .input('username', sql.NVarChar, username)
         .input('password', sql.NVarChar, password)
-        .query('SELECT id, username, role FROM Users WHERE username = @username AND password = @password');
+        .query('SELECT id, username, role, assignedSlug FROM Users WHERE username = @username AND password = @password');
         
       if (userResult.recordset.length > 0) {
         return res.json({ success: true, user: userResult.recordset[0] });
@@ -437,6 +437,56 @@ async function startServer() {
     }
   });
 
+  app.post('/api/posts/batch-delete', async (req, res) => {
+    try {
+      const { ids } = req.body;
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: 'Geçerli silinecek ID listesi verilmedi.' });
+      }
+
+      const authHeader = req.headers.authorization;
+      const pool = await getConnection();
+
+      // Get contents for filesystem/drive deletion
+      for (const id of ids) {
+        const result = await pool.request()
+          .input('id', sql.Int, id)
+          .query('SELECT content FROM Gallery WHERE id = @id');
+
+        if (result.recordset.length > 0) {
+          const content = result.recordset[0].content;
+
+          if (content && content.startsWith('/uploads/')) {
+            const localPath = path.join(process.cwd(), 'public', content);
+            if (fs.existsSync(localPath)) {
+              try { fs.unlinkSync(localPath); } catch (e) {}
+            }
+          }
+
+          if (content && authHeader && content.includes('drive.google.com/file/d/')) {
+            const match = content.match(/file\/d\/([a-zA-Z0-9_-]+)/);
+            if (match && match[1]) {
+              const driveFileId = match[1];
+              await fetch(`https://www.googleapis.com/drive/v3/files/${driveFileId}`, {
+                method: 'DELETE',
+                headers: { Authorization: authHeader }
+              }).catch(e => console.error("Drive batch delete error:", e));
+            }
+          }
+        }
+
+        await pool.request()
+          .input('id', sql.Int, id)
+          .query('DELETE FROM Gallery WHERE id = @id');
+      }
+
+      res.json({ success: true, count: ids.length });
+    } catch (err) {
+      console.error("Batch delete error:", err);
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // RSVPs (Guests)
   app.post('/api/rsvp', async (req, res) => {
     try {
@@ -554,15 +604,123 @@ async function startServer() {
     }
   });
 
+  app.get('/api/admin/stats', async (req, res) => {
+    try {
+      const pool = await getConnection();
+      
+      const invCountRes = await pool.request().query('SELECT COUNT(*) as totalWeddings FROM Invitations');
+      const guestRes = await pool.request().query(`
+        SELECT 
+          COUNT(*) as totalRsvpEntries, 
+          ISNULL(SUM(CASE WHEN guestCount > 0 THEN guestCount ELSE 1 END), 0) as totalGuests,
+          ISNULL(SUM(CASE WHEN status IN ('attending_yes', 'katilacak', 'evet', 'onaylandi') THEN (CASE WHEN guestCount > 0 THEN guestCount ELSE 1 END) ELSE 0 END), 0) as attendingGuests,
+          ISNULL(SUM(CASE WHEN status IN ('attending_no', 'katilamiyor', 'hayir') THEN 1 ELSE 0 END), 0) as declinedGuests
+        FROM Guests
+      `);
+      const galleryRes = await pool.request().query('SELECT COUNT(*) as totalPosts FROM Gallery');
+      const userCountRes = await pool.request().query('SELECT COUNT(*) as totalUsers FROM Users');
+      const orderCountRes = await pool.request().query('SELECT COUNT(*) as totalOrders FROM Orders');
+
+      res.json({
+        totalWeddings: invCountRes.recordset[0]?.totalWeddings || 0,
+        totalRsvpEntries: guestRes.recordset[0]?.totalRsvpEntries || 0,
+        totalGuests: guestRes.recordset[0]?.totalGuests || 0,
+        attendingGuests: guestRes.recordset[0]?.attendingGuests || 0,
+        declinedGuests: guestRes.recordset[0]?.declinedGuests || 0,
+        totalPosts: galleryRes.recordset[0]?.totalPosts || 0,
+        totalUsers: userCountRes.recordset[0]?.totalUsers || 0,
+        totalOrders: orderCountRes.recordset[0]?.totalOrders || 0,
+      });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/users', async (req, res) => {
+    try {
+      const pool = await getConnection();
+      const result = await pool.request().query('SELECT id, username, password, role, assignedSlug, createdAt FROM Users ORDER BY id DESC');
+      res.json(result.recordset);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   app.post('/api/users', async (req, res) => {
     try {
-      const { username, password, role } = req.body;
+      const { username, password, role, assignedSlug } = req.body;
       const pool = await getConnection();
+
+      if (!username || !password) {
+        return res.status(400).json({ error: 'Kullanıcı adı ve şifre zorunludur.' });
+      }
+
+      // Check if username already exists
+      const checkRes = await pool.request()
+        .input('username', sql.NVarChar, username)
+        .query('SELECT id FROM Users WHERE username = @username');
+
+      if (checkRes.recordset.length > 0) {
+        return res.status(400).json({ error: 'Bu kullanıcı adı zaten kullanılmaktadır.' });
+      }
+
       await pool.request()
         .input('username', sql.NVarChar, username)
         .input('password', sql.NVarChar, password)
         .input('role', sql.VarChar, role || 'company')
-        .query('INSERT INTO Users (username, password, role) VALUES (@username, @password, @role)');
+        .input('assignedSlug', sql.VarChar, assignedSlug || null)
+        .query('INSERT INTO Users (username, password, role, assignedSlug) VALUES (@username, @password, @role, @assignedSlug)');
+      res.json({ success: true, message: 'Kullanıcı başarıyla oluşturuldu' });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.put('/api/users/:id', async (req, res) => {
+    try {
+      const { username, password, role, assignedSlug } = req.body;
+      const pool = await getConnection();
+      
+      let query = 'UPDATE Users SET ';
+      const reqQuery = pool.request().input('id', sql.Int, req.params.id);
+
+      const updates: string[] = [];
+      if (username !== undefined) {
+        reqQuery.input('username', sql.NVarChar, username);
+        updates.push('username = @username');
+      }
+      if (password !== undefined && password !== '') {
+        reqQuery.input('password', sql.NVarChar, password);
+        updates.push('password = @password');
+      }
+      if (role !== undefined) {
+        reqQuery.input('role', sql.VarChar, role);
+        updates.push('role = @role');
+      }
+      if (assignedSlug !== undefined) {
+        reqQuery.input('assignedSlug', sql.VarChar, assignedSlug);
+        updates.push('assignedSlug = @assignedSlug');
+      }
+
+      if (updates.length === 0) {
+        return res.json({ success: true, message: 'Değişiklik yapılmadı' });
+      }
+
+      query += updates.join(', ') + ' WHERE id = @id';
+      await reqQuery.query(query);
+
+      res.json({ success: true, message: 'Kullanıcı başarıyla güncellendi' });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.delete('/api/users/:id', async (req, res) => {
+    try {
+      const pool = await getConnection();
+      await pool.request()
+        .input('id', sql.Int, req.params.id)
+        .query('DELETE FROM Users WHERE id = @id');
       res.json({ success: true });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });

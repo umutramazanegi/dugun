@@ -32,7 +32,7 @@ export interface InvitationRecord {
 }
 
 export function Admin() {
-  const [activeTab, setActiveTab] = useState<'invitations' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>('invitations');
+  const [activeTab, setActiveTab] = useState<'invitations' | 'users' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>('invitations');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState<'admin' | 'company' | 'couple' | null>(null);
   const [rsvpList, setRsvpList] = useState<any[]>([]);
@@ -43,6 +43,22 @@ export function Admin() {
   const [isLoading, setIsLoading] = useState(false);
   const [platformSettings, setPlatformSettings] = useState<Record<string, string>>({});
   
+  // User Management & Platform Stats State
+  const [usersList, setUsersList] = useState<any[]>([]);
+  const [userAssignedSlug, setUserAssignedSlug] = useState<string>('');
+  const [newUserForm, setNewUserForm] = useState({ username: '', password: '', role: 'couple', assignedSlug: '' });
+  const [adminPassForm, setAdminPassForm] = useState({ newPassword: '', confirmPassword: '' });
+  const [platformStats, setPlatformStats] = useState<any>({
+    totalWeddings: 0,
+    totalRsvpEntries: 0,
+    totalGuests: 0,
+    attendingGuests: 0,
+    declinedGuests: 0,
+    totalPosts: 0,
+    totalUsers: 0,
+    totalOrders: 0
+  });
+
   // Platform Settings State
   const [whatsappNumber, setWhatsappNumber] = useState('05435073342');
   const [newUser, setNewUser] = useState({ username: '', password: '' });
@@ -55,6 +71,138 @@ export function Admin() {
   const [adminWallPosts, setAdminWallPosts] = useState<any[]>(memoryWallPosts);
 
   const [isSyncing, setIsSyncing] = useState(false);
+
+  const fetchUsers = () => {
+    fetch('/api/users')
+      .then(res => res.json())
+      .then(data => {
+        if (Array.isArray(data)) setUsersList(data);
+      })
+      .catch(() => {});
+  };
+
+  const fetchPlatformStats = () => {
+    fetch('/api/admin/stats')
+      .then(res => res.json())
+      .then(data => {
+        if (data && !data.error) setPlatformStats(data);
+      })
+      .catch(() => {});
+  };
+
+  const handleCreateUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newUserForm.username || !newUserForm.password) {
+      alert('Lütfen kullanıcı adı ve şifre girin.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newUserForm)
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert('Hata: ' + data.error);
+      } else {
+        alert('Kullanıcı başarıyla kaydedildi!');
+        setNewUserForm({ username: '', password: '', role: 'couple', assignedSlug: '' });
+        fetchUsers();
+        fetchPlatformStats();
+      }
+    } catch (err) {
+      alert('Kullanıcı oluşturulurken bir hata oluştu.');
+    }
+  };
+
+  const handleUpdateUserPassword = async (userId: number, newPass: string) => {
+    if (!newPass) return;
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newPass })
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert('Hata: ' + data.error);
+      } else {
+        alert('Şifre başarıyla güncellendi!');
+        fetchUsers();
+      }
+    } catch (err) {
+      alert('Şifre güncellenirken bir hata oluştu.');
+    }
+  };
+
+  const handleUpdateUserSlug = async (userId: number, newSlug: string) => {
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedSlug: newSlug })
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert('Hata: ' + data.error);
+      } else {
+        alert('Davetiye linki başarıyla atandı!');
+        fetchUsers();
+      }
+    } catch (err) {
+      alert('Link atanırken bir hata oluştu.');
+    }
+  };
+
+  const handleDeleteUser = async (userId: number, uname: string) => {
+    if (!confirm(`"${uname}" kullanıcısını silmek istediğinize emin misiniz?`)) return;
+    try {
+      const res = await fetch(`/api/users/${userId}`, { method: 'DELETE' });
+      if (res.ok) {
+        alert('Kullanıcı silindi.');
+        fetchUsers();
+        fetchPlatformStats();
+      }
+    } catch (err) {
+      alert('Kullanıcı silinirken bir hata oluştu.');
+    }
+  };
+
+  const handleChangeAdminPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!adminPassForm.newPassword) {
+      alert('Lütfen yeni şifre giriniz.');
+      return;
+    }
+    if (adminPassForm.newPassword !== adminPassForm.confirmPassword) {
+      alert('Şifreler uyuşmuyor.');
+      return;
+    }
+    const adminUser = usersList.find(u => u.username === username) || usersList.find(u => u.role === 'admin');
+    if (!adminUser) {
+      alert('Admin hesabı bulunamadı.');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/users/${adminUser.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: adminPassForm.newPassword })
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert('Hata: ' + data.error);
+      } else {
+        alert('Admin şifreniz başarıyla güncellendi!');
+        setPassword(adminPassForm.newPassword);
+        setAdminPassForm({ newPassword: '', confirmPassword: '' });
+        fetchUsers();
+      }
+    } catch (err) {
+      alert('Şifre güncellenirken bir hata oluştu.');
+    }
+  };
 
   useEffect(() => {
     initAuth();
@@ -475,7 +623,7 @@ export function Admin() {
                 {userRole === 'admin' && <span className="bg-brand-gold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-bold">Admin</span>}
               </h1>
               <p className="text-white/60 font-light text-sm">
-                {userRole === 'admin' ? 'Tüm düğünleri ve platform verilerini yönetin.' : 'dugun.polimersoft.com/davetiye/ayse-mert'}
+                {userRole === 'admin' ? 'Tüm düğünleri, kullanıcı hesaplarını ve platform verilerini yönetin.' : `dugun.polimersoft.com/davetiye/${userAssignedSlug || editingSlug || formRecord.slug}`}
               </p>
             </div>
             <div className="flex gap-3">
@@ -508,13 +656,21 @@ export function Admin() {
                 <Sparkles className="w-4 h-4 text-brand-gold" /> {userRole === 'couple' ? 'Davetiye Görsel & Bilgi Düzenleyici' : 'Kişiye Özel Davetiye Düzenleyici'}
               </button>
             )}
+            {userRole === 'admin' && (
+              <button 
+                onClick={() => setActiveTab('users')}
+                className={`flex items-center gap-2 px-6 py-4 font-semibold text-sm transition-colors whitespace-nowrap ${activeTab === 'users' ? 'text-brand-gold border-b-2 border-brand-gold bg-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+              >
+                <Users className="w-4 h-4 text-brand-gold" /> Kullanıcı Yönetimi & Link Atama
+              </button>
+            )}
             {(userRole === 'company' || userRole === 'admin' || userRole === 'couple') && (
               <>
                 <button 
                   onClick={() => setActiveTab('rsvps')}
                   className={`flex items-center gap-2 px-6 py-4 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'rsvps' ? 'text-brand-gold border-b-2 border-brand-gold bg-white' : 'text-gray-500 hover:text-gray-800'}`}
                 >
-                  <Users className="w-4 h-4" /> Misafir Listesi (RSVP / Katılımlar)
+                  <FileText className="w-4 h-4" /> Misafir Listesi (RSVP / Katılımlar)
                 </button>
                 <button 
                   onClick={() => setActiveTab('wall')}
@@ -529,7 +685,7 @@ export function Admin() {
                 onClick={() => setActiveTab('platform_stats')}
                 className={`flex items-center gap-2 px-6 py-4 font-medium text-sm transition-colors whitespace-nowrap ${activeTab === 'platform_stats' ? 'text-brand-gold border-b-2 border-brand-gold bg-white' : 'text-gray-500 hover:text-gray-800'}`}
               >
-                <Users className="w-4 h-4" /> Platform İstatistikleri
+                <Landmark className="w-4 h-4" /> Platform İstatistikleri
               </button>
             )}
             {userRole === 'admin' && (
@@ -1147,21 +1303,336 @@ export function Admin() {
               </div>
             )}
 
+            {/* TAB: USER MANAGEMENT & ASSIGNMENTS */}
+            {activeTab === 'users' && userRole === 'admin' && (
+              <div className="space-y-8">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-slate/10 pb-4">
+                  <div>
+                    <h3 className="font-serif text-2xl text-brand-slate">Kullanıcı Yönetimi & Davetiye Bağlantıları</h3>
+                    <p className="text-xs text-brand-slate/60 mt-1">
+                      Kayıtlı kullanıcıları görün, yeni çift/acente hesabı ekleyin, özel davetiye linklerini atayın ve şifreleri düzenleyin.
+                    </p>
+                  </div>
+                  <button 
+                    onClick={fetchUsers}
+                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-brand-slate font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Listeyi Yenile
+                  </button>
+                </div>
+
+                {/* Form: Add New User */}
+                <div className="bg-gradient-to-r from-amber-50/50 via-white to-orange-50/30 p-6 rounded-2xl border border-brand-gold/30 shadow-xs">
+                  <h4 className="font-serif text-lg font-bold text-brand-slate mb-4 flex items-center gap-2">
+                    <Plus className="w-5 h-5 text-brand-gold" /> Yeni Kullanıcı Kaydet & Davetiye Linki Ata
+                  </h4>
+                  <form onSubmit={handleCreateUser} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Kullanıcı Adı *</label>
+                      <input 
+                        type="text" 
+                        required 
+                        placeholder="ör: umut123 veya ahmet-fatma" 
+                        value={newUserForm.username}
+                        onChange={e => setNewUserForm({ ...newUserForm, username: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Şifre *</label>
+                      <input 
+                        type="text" 
+                        required 
+                        placeholder="Şifre belirleyin" 
+                        value={newUserForm.password}
+                        onChange={e => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Rol / Hesap Tipi</label>
+                      <select 
+                        value={newUserForm.role}
+                        onChange={e => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      >
+                        <option value="couple">Çift / Müşteri (Düğün Sahibi)</option>
+                        <option value="company">Şirket / Organizatör / Acente</option>
+                        <option value="admin">Sistem Yöneticisi (Admin)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Atanacak Davetiye Linki (Slug)</label>
+                      <select 
+                        value={newUserForm.assignedSlug}
+                        onChange={e => setNewUserForm({ ...newUserForm, assignedSlug: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      >
+                        <option value="">-- Davetiye Seçin (İsteğe Bağlı) --</option>
+                        {invitationsList.map(inv => (
+                          <option key={inv.slug} value={inv.slug}>
+                            {inv.brideName} & {inv.groomName} ({inv.slug})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-2 lg:col-span-4 flex justify-end">
+                      <button 
+                        type="submit"
+                        className="bg-brand-slate hover:bg-brand-slate-light text-white font-bold py-3 px-6 rounded-xl text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm transition-colors"
+                      >
+                        <Check className="w-4 h-4 text-brand-gold" /> Kullanıcıyı Kaydet
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Registered Users Table */}
+                <div className="bg-white rounded-2xl border border-brand-slate/10 shadow-sm overflow-hidden">
+                  <div className="p-5 border-b border-brand-slate/10 bg-brand-ivory/50 flex justify-between items-center">
+                    <h4 className="font-serif text-lg font-bold text-brand-slate">Kayıtlı Kullanıcı Listesi ({usersList.length})</h4>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm text-brand-slate/80">
+                      <thead className="text-xs uppercase bg-brand-ivory text-brand-slate/60 border-b border-brand-slate/10">
+                        <tr>
+                          <th className="px-5 py-3.5 font-bold">Kullanıcı Adı</th>
+                          <th className="px-5 py-3.5 font-bold">Rol</th>
+                          <th className="px-5 py-3.5 font-bold">Atanan Davetiye Linki</th>
+                          <th className="px-5 py-3.5 font-bold">Şifre</th>
+                          <th className="px-5 py-3.5 font-bold">Kayıt Tarihi</th>
+                          <th className="px-5 py-3.5 font-bold text-right">İşlemler</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {usersList.length > 0 ? (
+                          usersList.map(u => {
+                            const targetSlug = u.assignedSlug || (u.role === 'couple' ? u.username : 'umut-ayse');
+                            return (
+                              <tr key={u.id} className="hover:bg-gray-50/60 transition-colors">
+                                <td className="px-5 py-4 font-bold text-brand-slate">
+                                  <div className="flex items-center gap-2">
+                                    <span className="w-8 h-8 rounded-full bg-brand-gold/10 text-brand-gold flex items-center justify-center font-bold text-xs uppercase">
+                                      {u.username ? u.username.slice(0, 2) : 'US'}
+                                    </span>
+                                    <span>{u.username}</span>
+                                  </div>
+                                </td>
+                                <td className="px-5 py-4">
+                                  <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                                    u.role === 'admin' ? 'bg-purple-100 text-purple-800' :
+                                    u.role === 'company' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                                  }`}>
+                                    {u.role === 'admin' ? 'Sistem Yöneticisi (Admin)' : u.role === 'company' ? 'Acente / Şirket' : 'Çift / Müşteri'}
+                                  </span>
+                                </td>
+                                <td className="px-5 py-4 font-mono text-xs">
+                                  {targetSlug ? (
+                                    <a 
+                                      href={`/davetiye/${targetSlug}`} 
+                                      target="_blank" 
+                                      rel="noreferrer"
+                                      className="text-brand-gold hover:underline flex items-center gap-1 font-semibold"
+                                    >
+                                      <span>dugun.polimersoft.com/davetiye/{targetSlug}</span>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </a>
+                                  ) : (
+                                    <span className="text-gray-400 italic">Atama yapılmadı</span>
+                                  )}
+                                </td>
+                                <td className="px-5 py-4">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono bg-gray-100 px-2.5 py-1 rounded text-xs font-bold text-brand-slate">
+                                      {u.password || '••••••'}
+                                    </span>
+                                    <button
+                                      onClick={() => {
+                                        const newP = prompt(`"${u.username}" kullanıcısı için yeni şifre giriniz:`, u.password || '');
+                                        if (newP !== null && newP.trim().length > 0) {
+                                          handleUpdateUserPassword(u.id, newP.trim());
+                                        }
+                                      }}
+                                      className="text-xs text-blue-600 hover:text-blue-800 underline font-medium"
+                                    >
+                                      Şifre Değiştir
+                                    </button>
+                                  </div>
+                                </td>
+                                <td className="px-5 py-4 text-xs text-brand-slate/50">
+                                  {u.createdAt ? new Date(u.createdAt).toLocaleDateString('tr-TR') : 'Sistem Varsayılanı'}
+                                </td>
+                                <td className="px-5 py-4 text-right">
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button
+                                      onClick={() => {
+                                        const newSlug = prompt(`"${u.username}" kullanıcısına atanacak davetiye slug'ını giriniz:`, targetSlug);
+                                        if (newSlug !== null) {
+                                          handleUpdateUserSlug(u.id, newSlug.trim());
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold transition-colors"
+                                    >
+                                      Link Ata
+                                    </button>
+                                    {u.username !== 'admin' && (
+                                      <button
+                                        onClick={() => handleDeleteUser(u.id, u.username)}
+                                        className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                                        title="Kullanıcıyı Sil"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan={6} className="text-center py-10 text-gray-500 text-sm">
+                              Kayıtlı kullanıcı bulunamadı.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Section: Admin Own Password Change */}
+                <div className="bg-white p-6 rounded-2xl border border-brand-slate/10 shadow-sm max-w-md">
+                  <h4 className="font-serif text-lg font-bold text-brand-slate mb-3 flex items-center gap-2">
+                    <Lock className="w-5 h-5 text-brand-gold" /> Admin Kendi Şifresini Değiştir
+                  </h4>
+                  <form onSubmit={handleChangeAdminPassword} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Yeni Admin Şifresi</label>
+                      <input 
+                        type="password" 
+                        required 
+                        placeholder="Yeni şifre" 
+                        value={adminPassForm.newPassword}
+                        onChange={e => setAdminPassForm({ ...adminPassForm, newPassword: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-brand-slate mb-1">Yeni Admin Şifresi (Tekrar)</label>
+                      <input 
+                        type="password" 
+                        required 
+                        placeholder="Yeni şifre tekrarı" 
+                        value={adminPassForm.confirmPassword}
+                        onChange={e => setAdminPassForm({ ...adminPassForm, confirmPassword: e.target.value })}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-gold"
+                      />
+                    </div>
+                    <button 
+                      type="submit" 
+                      className="w-full bg-brand-gold hover:bg-brand-gold-light text-white font-bold py-3 rounded-xl text-xs uppercase tracking-wider transition-colors shadow-sm"
+                    >
+                      Admin Şifremi Güncelle
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: REAL PLATFORM STATS */}
             {activeTab === 'platform_stats' && userRole === 'admin' && (
-              <div>
-                <h3 className="font-serif text-xl text-brand-slate mb-6">Platform İstatistikleri</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="border border-brand-slate/10 p-6 rounded-xl bg-brand-ivory/50">
-                    <p className="text-sm font-bold text-brand-slate/50 uppercase tracking-wider mb-2">Aktif Düğünler</p>
-                    <p className="text-3xl font-serif text-brand-slate">1,245</p>
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-brand-slate/10 pb-4">
+                  <div>
+                    <h3 className="font-serif text-2xl text-brand-slate flex items-center gap-2">
+                      <span>Canlı Platform İstatistikleri</span>
+                      <span className="text-xs bg-brand-gold text-white font-sans px-2.5 py-0.5 rounded-full font-bold">
+                        Canlı Veritabanı
+                      </span>
+                    </h3>
+                    <p className="text-xs text-brand-slate/60 mt-1">
+                      dugun.polimersoft.com platformundaki gerçek zamanlı düğün, kullanıcı ve katılım verileri.
+                    </p>
                   </div>
-                  <div className="border border-brand-slate/10 p-6 rounded-xl bg-brand-ivory/50">
-                    <p className="text-sm font-bold text-brand-slate/50 uppercase tracking-wider mb-2">Toplanan Anı (Son 30 Gün)</p>
-                    <p className="text-3xl font-serif text-brand-slate">45,892</p>
+                  <button 
+                    onClick={fetchPlatformStats}
+                    className="px-4 py-2 bg-brand-gold/10 hover:bg-brand-gold/20 text-brand-gold font-bold rounded-xl text-xs flex items-center gap-2 transition-all"
+                  >
+                    <RefreshCw className="w-4 h-4" /> İstatistikleri Yenile
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <div className="bg-white border border-brand-slate/10 p-6 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-brand-slate/60 uppercase tracking-wider">Aktif Düğün & Davetiyeler</span>
+                      <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-brand-gold">
+                        <Heart className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <p className="text-4xl font-serif font-bold text-brand-slate">{platformStats.totalWeddings || 0}</p>
+                    <p className="text-xs text-emerald-600 mt-2 flex items-center gap-1 font-medium">
+                      <span>✓ Sistemde aktif davetiye adedi</span>
+                    </p>
                   </div>
-                  <div className="border border-brand-slate/10 p-6 rounded-xl bg-brand-ivory/50">
-                    <p className="text-sm font-bold text-brand-slate/50 uppercase tracking-wider mb-2">Aktif Şirket (Organizasyon)</p>
-                    <p className="text-3xl font-serif text-brand-slate">156</p>
+
+                  <div className="bg-white border border-brand-slate/10 p-6 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-brand-slate/60 uppercase tracking-wider">Kayıtlı Kullanıcılar</span>
+                      <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
+                        <Users className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <p className="text-4xl font-serif font-bold text-brand-slate">{platformStats.totalUsers || 0}</p>
+                    <p className="text-xs text-brand-slate/60 mt-2 font-medium">
+                      Kayıtlı Admin, Acente ve Çift hesapları
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-brand-slate/10 p-6 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-brand-slate/60 uppercase tracking-wider">Katılım Yanıtları (RSVP)</span>
+                      <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+                        <Check className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <p className="text-4xl font-serif font-bold text-brand-slate">{platformStats.totalRsvpEntries || 0}</p>
+                    <div className="mt-2 text-xs text-brand-slate/70 flex items-center justify-between border-t border-gray-100 pt-2">
+                      <span className="text-emerald-700 font-bold">✓ Katılan: {platformStats.attendingGuests || 0} Kişi</span>
+                      <span className="text-rose-600 font-semibold">✕ Katılamayan: {platformStats.declinedGuests || 0}</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-brand-slate/10 p-6 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-brand-slate/60 uppercase tracking-wider">Toplanan Anı & Fotoğraflar</span>
+                      <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <p className="text-4xl font-serif font-bold text-brand-slate">{platformStats.totalPosts || 0}</p>
+                    <p className="text-xs text-brand-slate/60 mt-2 font-medium">
+                      Misafirler tarafından anı duvarına yüklenen medya
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-brand-slate/10 p-6 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-xs font-bold text-brand-slate/60 uppercase tracking-wider">Gelen Siparişler</span>
+                      <div className="w-10 h-10 rounded-xl bg-orange-50 flex items-center justify-center text-orange-600">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <p className="text-4xl font-serif font-bold text-brand-slate">{platformStats.totalOrders || 0}</p>
+                    <p className="text-xs text-brand-slate/60 mt-2 font-medium">
+                      Web sitesi üzerinden gelen davetiye siparişleri
+                    </p>
                   </div>
                 </div>
               </div>
