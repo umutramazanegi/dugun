@@ -308,7 +308,7 @@ async function startServer() {
   });
 
   app.post('/api/posts/upload', (req, res, next) => {
-    upload.single('file')(req, res, (err) => {
+    upload.array('files', 20)(req, res, (err) => {
       if (err) {
         console.error('Multer file upload error:', err);
         return res.status(400).json({ error: err.message || 'Dosya yüklenemedi' });
@@ -318,7 +318,7 @@ async function startServer() {
   }, async (req, res) => {
     try {
       const { guestName, type, note, weddingSlug } = req.body;
-      const file = req.file;
+      const files = req.files as Express.Multer.File[];
       const pool = await getConnection();
       
       const targetSlug = weddingSlug || 'umut-ayse';
@@ -352,33 +352,56 @@ async function startServer() {
         driveFolderUrl = invResult.recordset[0].driveFolderUrl || driveFolderUrl;
       }
 
-      let finalContent = note || '';
-      if (file) {
-        finalContent = `/uploads/${file.filename}`;
-      }
-
       const finalGuestName = guestName || 'Misafir';
+      let insertedPosts = [];
+      let newId;
 
-      const insertResult = await pool.request()
-        .input('invitationId', sql.Int, invId)
-        .input('guestName', sql.NVarChar, finalGuestName)
-        .input('type', sql.VarChar, type || (file?.mimetype.startsWith('video') ? 'video' : 'image'))
-        .input('content', sql.NVarChar, finalContent)
-        .input('timestamp', sql.NVarChar, 'Şimdi')
-        .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) OUTPUT INSERTED.id VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
-      
-      const newId = insertResult.recordset[0]?.id;
+      if (files && files.length > 0) {
+        for (const file of files) {
+          const fileType = file.mimetype.startsWith('video') ? 'video' : 'image';
+          const fileContent = `/uploads/${file.filename}`;
+          
+          const insertResult = await pool.request()
+            .input('invitationId', sql.Int, invId)
+            .input('guestName', sql.NVarChar, finalGuestName)
+            .input('type', sql.VarChar, fileType)
+            .input('content', sql.NVarChar, fileContent)
+            .input('timestamp', sql.NVarChar, 'Şimdi')
+            .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) OUTPUT INSERTED.id VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
+          
+          newId = insertResult.recordset[0]?.id;
+          insertedPosts.push({
+            id: newId,
+            guestName: finalGuestName,
+            type: fileType,
+            content: fileContent,
+            timestamp: 'Şimdi'
+          });
+        }
+      } else if (note) {
+        const insertResult = await pool.request()
+          .input('invitationId', sql.Int, invId)
+          .input('guestName', sql.NVarChar, finalGuestName)
+          .input('type', sql.VarChar, type || 'text')
+          .input('content', sql.NVarChar, note)
+          .input('timestamp', sql.NVarChar, 'Şimdi')
+          .query('INSERT INTO Gallery (invitationId, guestName, type, content, timestamp) OUTPUT INSERTED.id VALUES (@invitationId, @guestName, @type, @content, @timestamp)');
+        
+        newId = insertResult.recordset[0]?.id;
+        insertedPosts.push({
+          id: newId,
+          guestName: finalGuestName,
+          type: type || 'text',
+          content: note,
+          timestamp: 'Şimdi'
+        });
+      }
 
       res.json({ 
         success: true, 
         id: newId, 
-        post: {
-          id: newId,
-          guestName: finalGuestName,
-          type: type || (file?.mimetype.startsWith('video') ? 'video' : 'image'),
-          content: finalContent,
-          timestamp: 'Şimdi'
-        },
+        post: insertedPosts[0] || null,
+        posts: insertedPosts,
         driveFolderUrl 
       });
     } catch (err) {

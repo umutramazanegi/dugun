@@ -3,6 +3,11 @@ import { useState } from "react";
 import { pricingPackages, reviews } from "../data/mockData";
 import { Check, Star, Play, MapPin, Share2, Camera, Quote, ArrowRight, Zap, Shield, Smartphone, Plus, Minus } from "lucide-react";
 
+import weddingCoupleLaughing from "../assets/images/wedding_couple_laughing_1786486955240.jpg";
+import weddingOliveTable from "../assets/images/wedding_olive_table_1786486967215.jpg";
+import weddingFirstDance from "../assets/images/wedding_first_dance_1786486978474.jpg";
+import weddingGuestsCheering from "../assets/images/wedding_guests_cheering_1786486990301.jpg";
+
 function AccordionItem({ title, content }: { title: string, content: string }) {
   const [isOpen, setIsOpen] = useState(false);
   
@@ -75,31 +80,31 @@ export function Home() {
               <div className="grid grid-cols-2 gap-4 p-8 w-full h-full">
                 <div className="bg-white p-2 shadow-xl rotate-[-3deg] h-fit transform hover:rotate-0 transition-transform">
                   <div className="w-full aspect-square bg-brand-rose/20 rounded-sm mb-2 relative overflow-hidden">
-                    <div className="absolute inset-0 flex items-center justify-center text-xs opacity-40 font-serif italic">Mutluluk karesi...</div>
+                    <img src={weddingCoupleLaughing} alt="Mutluluk Karesi" className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                   <div className="text-[10px] font-bold text-brand-slate">Buse & Emre</div>
                   <div className="text-[8px] text-brand-slate/50 italic">"Harika bir gece!"</div>
                 </div>
                 
                 <div className="bg-white p-2 shadow-xl rotate-[5deg] h-fit translate-y-12 transform hover:rotate-0 transition-transform">
-                  <div className="w-full aspect-square bg-brand-sage/20 rounded-sm mb-2 flex items-center justify-center">
-                    <div className="text-xs opacity-40 font-serif italic">Zeytin Dalı Konsept</div>
+                  <div className="w-full aspect-square bg-brand-sage/20 rounded-sm mb-2 relative overflow-hidden">
+                    <img src={weddingOliveTable} alt="Zeytin Dalı Konsept" className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                   <div className="text-[10px] font-bold text-brand-slate">Canan Hanım</div>
                   <div className="text-[8px] text-brand-slate/50 italic">"Çok eğleniyoruz :)"</div>
                 </div>
                 
                 <div className="bg-white p-2 shadow-xl rotate-[-6deg] h-fit -translate-y-4 transform hover:rotate-0 transition-transform">
-                  <div className="w-full aspect-square bg-brand-gold/20 rounded-sm mb-2 flex items-center justify-center">
-                    <div className="text-xs opacity-40 font-serif italic">İlk Dans...</div>
+                  <div className="w-full aspect-square bg-brand-gold/20 rounded-sm mb-2 relative overflow-hidden">
+                    <img src={weddingFirstDance} alt="İlk Dans" className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                   <div className="text-[10px] font-bold text-brand-slate">Mert Bey</div>
                   <div className="text-[8px] text-brand-slate/50 italic">"Muazzam organizasyon"</div>
                 </div>
                 
                 <div className="bg-white p-2 shadow-xl rotate-[2deg] h-fit translate-y-8 transform hover:rotate-0 transition-transform">
-                  <div className="w-full aspect-square bg-brand-rose/10 rounded-sm mb-2 flex items-center justify-center">
-                    <div className="text-xs opacity-40 font-serif italic">QR Kod Okutuldu</div>
+                  <div className="w-full aspect-square bg-brand-rose/10 rounded-sm mb-2 relative overflow-hidden">
+                    <img src={weddingGuestsCheering} alt="Sonsuz mutluluklar" className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                   <div className="text-[10px] font-bold text-brand-slate">Melis & Arda</div>
                   <div className="text-[8px] text-brand-slate/50 italic">"Sonsuz mutluluklar"</div>

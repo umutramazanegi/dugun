@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Image as ImageIcon, X, Heart, ArrowLeft, Sparkles, FolderUp, CheckCircle, ExternalLink, RefreshCw, Trash2, Plus } from "lucide-react";
 import { defaultWeddingConfigs } from "../data/weddingConfigs";
 import { formatMediaUrl } from "../lib/utils";
 
@@ -21,8 +21,8 @@ export function MemoryWall() {
   // Upload form state
   const [guestName, setGuestName] = useState("");
   const [note, setNote] = useState("");
-  const [filePreview, setFilePreview] = useState<string | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [filePreviews, setFilePreviews] = useState<string[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | string | null>(null);
@@ -80,13 +80,19 @@ export function MemoryWall() {
   }, [currentSlug]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    setSelectedFile(file);
+    setSelectedFiles(prev => [...prev, ...files]);
+    
     // Videolarda veya büyük dosyalarda tarayıcının donmasını engellemek için URL.createObjectURL kullanılır
-    const url = URL.createObjectURL(file);
-    setFilePreview(url);
+    const urls = files.map(file => URL.createObjectURL(file));
+    setFilePreviews(prev => [...prev, ...urls]);
+  };
+
+  const removeFile = (index: number) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+    setFilePreviews(prev => prev.filter((_, i) => i !== index));
   };
 
   const handleSharePost = async () => {
@@ -95,7 +101,7 @@ export function MemoryWall() {
       return;
     }
 
-    if (!filePreview && !note.trim()) {
+    if (filePreviews.length === 0 && !note.trim()) {
       alert("Lütfen bir fotoğraf seçin veya bir not yazın.");
       return;
     }
@@ -103,14 +109,14 @@ export function MemoryWall() {
     setIsSubmitting(true);
 
     try {
-      const postType = selectedFile 
-        ? (selectedFile.type.startsWith('video') ? 'video' : 'image') 
-        : (filePreview ? 'image' : 'text');
+      const postType = selectedFiles.length > 0 
+        ? (selectedFiles[0].type.startsWith('video') ? 'video' : 'image') 
+        : (filePreviews.length > 0 ? 'image' : 'text');
 
       let response;
-      if (selectedFile) {
+      if (selectedFiles.length > 0) {
         const formData = new FormData();
-        formData.append('file', selectedFile);
+        selectedFiles.forEach(file => formData.append('files', file));
         formData.append('guestName', guestName.trim());
         formData.append('type', postType);
         formData.append('note', note.trim());
@@ -140,8 +146,8 @@ export function MemoryWall() {
         // Reset form
         setGuestName("");
         setNote("");
-        setFilePreview(null);
-        setSelectedFile(null);
+        setFilePreviews([]);
+        setSelectedFiles([]);
         setIsUploadOpen(false);
 
         if (data.driveFolderUrl) {
@@ -332,6 +338,7 @@ export function MemoryWall() {
         type="file"
         accept="image/*,video/*"
         capture="environment"
+        multiple
         onChange={handleFileChange}
         className="hidden"
       />
@@ -340,6 +347,7 @@ export function MemoryWall() {
         ref={galleryInputRef}
         type="file"
         accept="image/*,video/*"
+        multiple
         onChange={handleFileChange}
         className="hidden"
       />
@@ -357,8 +365,8 @@ export function MemoryWall() {
               <button 
                 onClick={() => {
                   setIsUploadOpen(false);
-                  setFilePreview(null);
-                  setSelectedFile(null);
+                  setFilePreviews([]);
+                  setSelectedFiles([]);
                 }} 
                 className="text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors"
               >
@@ -368,25 +376,38 @@ export function MemoryWall() {
             
             <div className="p-6 space-y-5">
               
-              {/* Photo Preview if Selected */}
-              {filePreview ? (
-                <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-200 max-h-56 flex items-center justify-center">
-                  {selectedFile?.type.startsWith('video') ? (
-                    <video src={filePreview} controls className="max-h-52 w-full object-contain" />
-                  ) : (
-                    <img src={filePreview} alt="Seçilen Fotoğraf" className="max-h-52 w-full object-contain" />
-                  )}
+              {/* Photo Previews if Selected */}
+              {filePreviews.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {filePreviews.map((preview, index) => (
+                    <div key={index} className="relative rounded-xl overflow-hidden bg-gray-900 border border-gray-200 aspect-square flex items-center justify-center">
+                      {selectedFiles[index]?.type.startsWith('video') ? (
+                        <video src={preview} controls className="h-full w-full object-cover" />
+                      ) : (
+                        <img src={preview} alt="Seçilen Fotoğraf" className="h-full w-full object-cover" />
+                      )}
+                      
+                      <button
+                        onClick={() => removeFile(index)}
+                        className="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white p-1.5 rounded-full shadow-lg transition-colors z-10"
+                        title="Fotoğrafı Kaldır"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
                   
-                  <button
-                    onClick={() => {
-                      setFilePreview(null);
-                      setSelectedFile(null);
-                    }}
-                    className="absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white p-1.5 rounded-full shadow-lg transition-colors"
-                    title="Fotoğrafı Kaldır"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  {/* Add more button */}
+                  {filePreviews.length > 0 && (
+                     <button 
+                       type="button"
+                       onClick={() => galleryInputRef.current?.click()}
+                       className="relative rounded-xl overflow-hidden bg-brand-ivory border-2 border-dashed border-brand-gold/30 hover:border-brand-gold hover:bg-brand-gold/10 aspect-square flex flex-col items-center justify-center gap-1 transition-colors"
+                     >
+                       <Plus className="w-6 h-6 text-brand-gold" />
+                       <span className="text-[10px] font-semibold text-brand-slate">Daha Fazla</span>
+                     </button>
+                  )}
                 </div>
               ) : (
                 /* Camera & Gallery Action Buttons */
