@@ -329,24 +329,29 @@ export const defaultWeddingConfigs: Record<string, WeddingConfig> = {
     themeStyle: 'gokyuzu',
     timeline: [
       {
-        year: '2019',
-        title: 'İlk Tanışma',
-        description: 'Üniversite kampüsünün ilk bahar gününde göz göze geldiğimiz o unutulmaz an.'
+        year: '19:00',
+        title: 'Karşılama & Kokteyl',
+        description: 'Misafirlerimizin hafif müzik eşliğinde salona alınması ve ikramlar.'
       },
       {
-        year: '2022',
-        title: 'Birlikte İlk Tatilimiz',
-        description: 'Ege sahillerinde gün batımını izlerken ortak hayaller kurmaya başladık.'
+        year: '19:45',
+        title: 'Gelin & Damat Çıkışı',
+        description: 'İlk dansımızla bu özel geceyi başlatıyoruz.'
       },
       {
-        year: '2025',
-        title: 'Hayatımızın En Güzel Kararı',
-        description: 'Gökyüzünün altında, evlilik teklifi ile bir ömür boyu el ele yürümeye söz verdik.'
+        year: '20:00',
+        title: 'Nikah Merasimi',
+        description: 'Bir ömür boyu mutluluğa "Evet" diyeceğimiz o büyük an.'
       },
       {
-        year: '2026',
-        title: 'Düğünümüz',
-        description: 'Siz değerli sevdiklerimizle birlikte bu mutlu anı sonsuzlaştırıyoruz.'
+        year: '20:30',
+        title: 'Akşam Yemeği & Eğlence',
+        description: 'Sevdiklerimizle birlikte lezzetli bir yemek ve ardından sınırsız eğlence.'
+      },
+      {
+        year: '22:30',
+        title: 'Pasta Kesimi',
+        description: 'Düğün pastamızın kesilmesi ve tatlı bir kutlama.'
       }
     ],
     gallery: [

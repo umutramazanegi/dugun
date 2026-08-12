@@ -732,13 +732,13 @@ export function Invitation() {
           </div>
         )}
 
-        {/* ================= OUR STORY TIMELINE ================= */}
+        {/* ================= EVENT SCHEDULE TIMELINE ================= */}
         <section className="px-6 py-12" style={{ backgroundColor: `${colors.primary}05` }}>
           <div className="text-center mb-10">
             <span className="tracking-[0.25em] text-xs font-bold uppercase mb-1 block" style={{ color: colors.primary }}>
-              Aşk Yolculuğumuz
+              Program Akışı
             </span>
-            <h2 className="font-serif text-2xl sm:text-3xl" style={{ color: colors.text }}>Bizim Hikayemiz</h2>
+            <h2 className="font-serif text-2xl sm:text-3xl" style={{ color: colors.text }}>Etkinlik Programı</h2>
           </div>
 
           <div className="relative border-l-2 ml-4 sm:ml-8 space-y-8 pl-6 sm:pl-8" style={{ borderColor: `${colors.primary}40` }}>

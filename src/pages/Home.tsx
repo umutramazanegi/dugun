@@ -123,54 +123,84 @@ export function Home() {
       </section>
 
       {/* FAQ / Info Section */}
-      <section className="py-24 bg-brand-ivory" id="paketler">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-serif text-brand-slate mb-4">Paketinizi Seçin</h2>
-            <p className="text-brand-slate/60 font-light">İhtiyacınıza uygun dijital ve fiziksel paketlerimiz.</p>
+      <section className="py-24 bg-brand-ivory relative overflow-hidden" id="paketler">
+        {/* Decorative Background Elements */}
+        <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
+          <div className="absolute -top-[10%] -right-[10%] w-[40%] h-[40%] rounded-full bg-brand-gold/5 blur-[100px]"></div>
+          <div className="absolute -bottom-[10%] -left-[10%] w-[40%] h-[40%] rounded-full bg-brand-slate/5 blur-[100px]"></div>
+        </div>
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="text-center mb-20 relative">
+            <h2 className="text-4xl md:text-5xl font-serif text-brand-slate mb-4">Paketinizi Seçin</h2>
+            <p className="text-brand-slate/60 font-light text-lg">İhtiyacınıza uygun dijital ve fiziksel paketlerimiz.</p>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto px-2">
             {pricingPackages.map((pkg) => (
               <div 
                 key={pkg.id} 
-                className={`relative rounded-3xl p-8 transition-all ${
+                className={`group relative rounded-[2rem] transition-all duration-500 ${
                   pkg.recommended 
-                    ? 'bg-white border-2 border-brand-gold shadow-xl shadow-brand-gold/10 transform md:-translate-y-4' 
-                    : 'bg-white/80 border border-brand-slate/10 shadow-lg hover:shadow-xl'
+                    ? 'transform md:-translate-y-6 z-10' 
+                    : 'hover:-translate-y-2'
                 }`}
               >
-                {pkg.recommended && (
-                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 bg-brand-gold text-white px-4 py-1 rounded-full text-xs font-semibold tracking-wider uppercase shadow-md">
-                    Önerilen
-                  </span>
-                )}
-                
-                <h3 className="text-2xl font-serif mb-2">{pkg.name}</h3>
-                <p className="text-sm text-brand-slate/60 font-light h-10 mb-6">{pkg.description}</p>
-                <div className="text-4xl font-light text-brand-slate mb-8 pb-8 border-b border-brand-slate/10">
-                  {pkg.price}
+                {/* 3D Drop Shadow / Glow effect */}
+                <div className={`absolute inset-0 rounded-[2rem] transition-all duration-500 blur-2xl opacity-0 group-hover:opacity-100 ${
+                  pkg.recommended ? 'bg-brand-gold/30 opacity-60' : 'bg-brand-gold/20'
+                }`}></div>
+
+                {/* 3D Card Body */}
+                <div className={`relative h-full rounded-[2rem] p-8 flex flex-col transition-all duration-500 overflow-hidden ${
+                  pkg.recommended 
+                    ? 'bg-gradient-to-b from-white via-white to-[#fdfaf6] border-2 border-brand-gold shadow-[0_20px_50px_rgba(202,174,136,0.25)]' 
+                    : 'bg-white border-2 border-gray-100/50 hover:border-brand-gold shadow-[0_10px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgba(202,174,136,0.15)]'
+                }`}>
+                  {/* Decorative corner element */}
+                  <div className={`absolute -top-24 -right-24 w-48 h-48 rounded-full opacity-[0.03] transition-transform duration-700 group-hover:scale-150 ${
+                    pkg.recommended ? 'bg-brand-gold opacity-10' : 'bg-brand-slate'
+                  }`}></div>
+
+                  {pkg.recommended && (
+                    <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-gradient-to-r from-brand-gold-light via-brand-gold to-brand-gold-light text-white px-6 py-1.5 rounded-b-xl text-[11px] font-bold tracking-widest uppercase shadow-md whitespace-nowrap">
+                      En Çok Tercih Edilen
+                    </div>
+                  )}
+                  
+                  <div className={`relative z-10 ${pkg.recommended ? 'mt-4' : ''}`}>
+                    <h3 className={`text-2xl font-serif mb-2 ${pkg.recommended ? 'text-brand-gold' : 'text-brand-slate'}`}>{pkg.name}</h3>
+                    <p className="text-sm text-brand-slate/60 font-light h-10 mb-6">{pkg.description}</p>
+                    <div className="flex items-baseline gap-1 mb-8 pb-8 border-b border-gray-100">
+                      <span className="text-5xl font-light text-brand-slate tracking-tight">{pkg.price}</span>
+                    </div>
+                  </div>
+                  
+                  <ul className="space-y-4 mb-8 flex-1 relative z-10">
+                    {pkg.features.map((feature, idx) => (
+                      <li key={idx} className="flex items-start gap-3">
+                        <div className={`mt-0.5 rounded-full p-1 ${pkg.recommended ? 'bg-brand-gold/10' : 'bg-brand-slate/5'}`}>
+                          <Check className={`w-4 h-4 ${pkg.recommended ? 'text-brand-gold' : 'text-brand-slate/40'}`} />
+                        </div>
+                        <span className="text-sm text-brand-slate/80 leading-tight">{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  
+                  <Link 
+                    to={`/siparis?paket=${pkg.id}`}
+                    className={`block w-full py-4 rounded-xl text-center font-bold transition-all duration-300 relative z-10 overflow-hidden group/btn ${
+                      pkg.recommended
+                        ? 'bg-gradient-to-r from-brand-gold to-brand-gold-light text-white shadow-[0_10px_20px_rgba(202,174,136,0.3)] hover:shadow-[0_15px_30px_rgba(202,174,136,0.5)] hover:-translate-y-1'
+                        : 'bg-brand-ivory text-brand-slate hover:bg-brand-slate hover:text-white'
+                    }`}
+                  >
+                    <span className="relative z-10">Bu Paketi Seç</span>
+                    {pkg.recommended && (
+                      <div className="absolute inset-0 h-full w-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
+                    )}
+                  </Link>
                 </div>
-                
-                <ul className="space-y-4 mb-8">
-                  {pkg.features.map((feature, idx) => (
-                    <li key={idx} className="flex items-start gap-3">
-                      <Check className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
-                      <span className="text-sm text-brand-slate/80 leading-tight">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                
-                <Link 
-                  to={`/siparis?paket=${pkg.id}`}
-                  className={`block w-full py-4 rounded-xl text-center font-medium transition-colors ${
-                    pkg.recommended
-                      ? 'bg-brand-slate text-white hover:bg-brand-slate-light shadow-md'
-                      : 'bg-brand-ivory text-brand-slate hover:bg-brand-ivory-dark border border-brand-slate/10'
-                  }`}
-                >
-                  Bu Paketi Seç
-                </Link>
               </div>
             ))}
           </div>

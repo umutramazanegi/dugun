@@ -759,7 +759,6 @@ export function Admin() {
               {isLoading ? 'Giriş Yapılıyor...' : 'Yönetim Paneline Gir'}
             </button>
             <div className="text-center text-xs text-brand-slate/50 mt-4 space-y-1">
-              <p>Demo Admin: k: <strong>admin</strong> | ş: <strong>admin</strong></p>
             </div>
           </form>
         </div>

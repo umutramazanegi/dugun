@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import multer from 'multer';
 import { getConnection } from './db';
 import { runMigrations } from './migrate';
+import { defaultWeddingConfigs } from './src/data/weddingConfigs';
 
 dotenv.config();
 
@@ -998,11 +999,96 @@ async function startServer() {
   });
 
   // Vite middleware for development
+  let vite: any;
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
+  }
+
+  app.get('/davetiye/:slug', async (req, res, next) => {
+    try {
+      const slug = req.params.slug;
+      
+      let title = "Polimersoft Dijital Düğün & Davetiye Platformu";
+      let desc = "Kişiye özel dijital düğün davetiyeleri, LCV misafir yönetimi ve şık tasarım alternatifleri.";
+      let imageUrl = "https://dugun.polimersoft.com/og-image.jpg"; // Fallback image
+      
+      try {
+        const pool = await getConnection();
+        const result = await pool.request()
+          .input('slug', sql.VarChar, slug)
+          .query('SELECT * FROM Invitations WHERE slug = @slug');
+          
+        let invitation = result.recordset[0];
+        
+        if (!invitation && defaultWeddingConfigs[slug]) {
+           const conf = defaultWeddingConfigs[slug];
+           invitation = {
+             brideName: conf.brideName,
+             groomName: conf.groomName,
+             weddingDate: conf.weddingDateIso,
+             location: conf.venueName,
+             heroPhotoUrl: conf.heroPhotoUrl
+           };
+        }
+        
+        if (invitation) {
+          let dateString = "";
+          let dayString = "";
+          let timeString = "";
+          
+          if (invitation.weddingDate) {
+            const date = new Date(invitation.weddingDate);
+            const months = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+            const days = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+            
+            dateString = `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+            dayString = days[date.getDay()];
+            timeString = date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+          }
+          
+          title = `${invitation.brideName} & ${invitation.groomName}${dateString ? ` · ${dateString}` : ''}`;
+          desc = `${dayString ? `${dayString} · ` : ''}${timeString ? `${timeString}\\n` : ''}${invitation.location || ''}`.trim();
+          if (invitation.heroPhotoUrl) {
+            imageUrl = invitation.heroPhotoUrl;
+          }
+        }
+      } catch (err) {
+        console.error("OG Tags Fetch Error:", err);
+      }
+
+      const isProd = process.env.NODE_ENV === "production";
+      let htmlPath = isProd ? path.join(process.cwd(), 'dist', 'index.html') : path.join(process.cwd(), 'index.html');
+      let html = fs.readFileSync(htmlPath, 'utf-8');
+      
+      const metaTags = `
+        <title>${title}</title>
+        <meta name="description" content="${desc}" />
+        <meta property="og:title" content="${title}" />
+        <meta property="og:description" content="${desc}" />
+        <meta property="og:image" content="${imageUrl}" />
+        <meta property="og:url" content="https://dugun.polimersoft.com/davetiye/${slug}" />
+        <meta property="og:type" content="website" />
+      `;
+      
+      html = html.replace(/<title>.*?<\/title>/i, '');
+      html = html.replace(/<meta name="description".*?>/i, '');
+      html = html.replace('</head>', `${metaTags}</head>`);
+      
+      if (!isProd && vite) {
+        html = await vite.transformIndexHtml(req.url, html);
+      }
+      
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+    } catch (err) {
+      console.error(err);
+      next(); // fallback to normal routing
+    }
+  });
+
+  if (process.env.NODE_ENV !== "production") {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
