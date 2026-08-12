@@ -25,8 +25,6 @@ export function MemoryWall() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const [driveFolderUrl, setDriveFolderUrl] = useState<string>(
     "https://drive.google.com/drive/folders/1R_Tue6eXJFXVNPHRsDpzZ1T2C7Pir0Rp?usp=drive_link"
@@ -171,31 +169,6 @@ export function MemoryWall() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteConfirmId) return;
-    setIsDeleting(true);
-    try {
-      const response = await fetch(`/api/posts/${deleteConfirmId}`, { method: 'DELETE' });
-      if (response.ok) {
-        setPosts(prev => prev.filter(p => String(p.id) !== String(deleteConfirmId)));
-        setSuccessToast("Anı kalıcı olarak silindi.");
-        setTimeout(() => setSuccessToast(null), 4000);
-      } else {
-        const errData = await response.json().catch(() => null);
-        alert('Silme sırasında hata oluştu: ' + (errData?.error || 'Bilinmeyen hata'));
-      }
-    } catch (err: any) {
-      alert('Silme işlemi gerçekleştirilemedi: ' + (err.message || 'Hata'));
-    } finally {
-      setIsDeleting(false);
-      setDeleteConfirmId(null);
-    }
-  };
-
-  const handleDeletePost = (id: number | string) => {
-    setDeleteConfirmId(id);
-  };
-
   return (
     <div className="min-h-screen bg-brand-ivory pb-12 relative">
       
@@ -311,20 +284,7 @@ export function MemoryWall() {
               
               <div className="flex justify-between items-center px-1 pt-1 border-t border-gray-100">
                 <span className="font-semibold text-xs text-brand-slate">{post.guestName || 'Misafir'}</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-brand-slate/50 font-medium">{post.timestamp || 'Yeni'}</span>
-                  <button 
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeletePost(post.id);
-                    }}
-                    className="p-1 text-gray-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors" 
-                    title="Kalıcı Sil"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <span className="text-[10px] text-brand-slate/50 font-medium">{post.timestamp || 'Yeni'}</span>
               </div>
             </div>
           ))}
@@ -487,50 +447,6 @@ export function MemoryWall() {
           </div>
         </div>
       )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmId && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 text-center">
-              <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center mx-auto mb-4">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Silmek İstediğinize Emin Misiniz?</h3>
-              <p className="text-sm text-gray-500">
-                Seçtiğiniz bu anı kalıcı olarak silinecektir. Bu işlem geri alınamaz.
-              </p>
-            </div>
-            
-            <div className="flex border-t border-gray-100 bg-gray-50/50">
-              <button 
-                type="button"
-                onClick={() => setDeleteConfirmId(null)}
-                disabled={isDeleting}
-                className="flex-1 px-4 py-4 text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors border-r border-gray-100"
-              >
-                İptal
-              </button>
-              <button 
-                type="button"
-                onClick={confirmDelete}
-                disabled={isDeleting}
-                className="flex-1 px-4 py-4 text-sm font-bold text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center gap-2"
-              >
-                {isDeleting ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    Siliniyor...
-                  </>
-                ) : (
-                  'Sil'
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }
