@@ -32,9 +32,9 @@ export interface InvitationRecord {
 }
 
 export function Admin() {
-  const [activeTab, setActiveTab] = useState<'invitations' | 'users' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>('invitations');
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [userRole, setUserRole] = useState<'admin' | 'company' | 'couple' | null>(null);
+  const [activeTab, setActiveTab] = useState<'invitations' | 'users' | 'rsvps' | 'wall' | 'settings' | 'platform_stats'>(() => (localStorage.getItem('adminActiveTab') as any) || 'invitations');
+  const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('adminLoggedIn') === 'true');
+  const [userRole, setUserRole] = useState<'admin' | 'company' | 'couple' | null>(() => localStorage.getItem('adminRole') as any || null);
   const [rsvpList, setRsvpList] = useState<any[]>([]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -66,11 +66,24 @@ export function Admin() {
 
   // Invitations List State
   const [invitationsList, setInvitationsList] = useState<InvitationRecord[]>([]);
-  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(() => localStorage.getItem('adminEditingSlug') || null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [adminWallPosts, setAdminWallPosts] = useState<any[]>([]);
 
   const [isSyncing, setIsSyncing] = useState(false);
+
+  
+  useEffect(() => {
+    localStorage.setItem('adminActiveTab', activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (editingSlug) {
+      localStorage.setItem('adminEditingSlug', editingSlug);
+    } else {
+      localStorage.removeItem('adminEditingSlug');
+    }
+  }, [editingSlug]);
 
   const fetchUsers = () => {
     fetch('/api/users')
@@ -565,8 +578,17 @@ export function Admin() {
           })
           .catch(err => console.error(err));
       }
+      
+      if (userRole === 'couple' && editingSlug) {
+        fetch(`/api/invitations/${editingSlug}`)
+          .then(res => res.json())
+          .then(inv => {
+            if (inv && inv.slug) selectInvitationForEdit(inv);
+          }).catch(() => {});
+        fetchRsvps(editingSlug);
+      }
     }
-  }, [isLoggedIn, userRole, activeTab]);
+  }, [isLoggedIn, userRole, activeTab, editingSlug]);
 
   const handleSaveInvitationForm = async (e: FormEvent) => {
     e.preventDefault();
@@ -658,6 +680,9 @@ export function Admin() {
       if (data.success) {
         setIsLoggedIn(true);
         setUserRole(data.user.role);
+        localStorage.setItem('adminLoggedIn', 'true');
+        localStorage.setItem('adminRole', data.user.role);
+
         if (data.user.role === 'couple') {
           setActiveTab('rsvps');
           setEditingSlug(data.user.slug);
@@ -790,6 +815,12 @@ export function Admin() {
                   setUserRole(null);
                   setUsername('');
                   setPassword('');
+                  setActiveTab('invitations');
+                  setEditingSlug(null);
+                  localStorage.removeItem('adminLoggedIn');
+                  localStorage.removeItem('adminRole');
+                  localStorage.removeItem('adminActiveTab');
+                  localStorage.removeItem('adminEditingSlug');
                 }}
                 className="px-4 py-2 bg-red-500/10 text-red-300 hover:bg-red-500/20 rounded-lg text-sm font-medium transition-colors"
               >
