@@ -1840,7 +1840,7 @@ export function Admin() {
                       <RefreshCw className="w-3.5 h-3.5" /> Yenile
                     </button>
                     <span className="bg-brand-gold/15 text-brand-gold px-3 py-1.5 rounded-xl text-xs font-bold border border-brand-gold/30">
-                      Toplam Katılan: {rsvpList.filter(item => item.status !== 'attending_no' && item.status !== 'katilamayacak').reduce((sum, item) => sum + (Number(item.guestCount) || 1), 0)} Kişi
+                      Toplam Katılan: {rsvpList.filter(item => item.status !== 'katilamiyor' && item.status !== 'attending_no' && item.status !== 'katilamayacak').reduce((sum, item) => sum + (Number(item.guestCount) || (item.status === 'katilamiyor' ? 0 : 1)), 0)} Kişi
                     </span>
                   </div>
                 </div>
@@ -1859,7 +1859,7 @@ export function Admin() {
                     <tbody className="divide-y divide-gray-100">
                       {rsvpList.length > 0 ? (
                         rsvpList.map((rsvp: any) => {
-                          const isAttending = rsvp.status === 'attending_yes' || rsvp.status === 'katilacak' || rsvp.status === 'evet' || !rsvp.status;
+                          const isAttending = rsvp.status === 'onaylandi' || rsvp.status === 'attending_yes' || rsvp.status === 'katilacak' || rsvp.status === 'evet' || (!rsvp.status && rsvp.guestCount > 0) || rsvp.guestCount > 0;
                           return (
                             <tr key={rsvp.id || Math.random()} className={!isAttending ? 'bg-rose-50/40' : 'hover:bg-gray-50/60'}>
                               <td className="px-5 py-4 font-bold text-brand-slate">
