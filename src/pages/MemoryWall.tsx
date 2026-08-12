@@ -355,9 +355,9 @@ export function MemoryWall() {
       {/* Upload Modal */}
       {isUploadOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-slate/70 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-brand-gold/20">
+          <div className="bg-white w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-brand-gold/20">
             
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-brand-ivory/60">
+            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-brand-ivory/60 shrink-0">
               <div>
                 <h3 className="font-serif text-2xl text-brand-slate">Anı & Fotoğraf Paylaş</h3>
                 <p className="text-xs text-brand-slate/60 mt-0.5">Çifte bu mutlu günden bir hatıra bırakın</p>
@@ -374,7 +374,7 @@ export function MemoryWall() {
               </button>
             </div>
             
-            <div className="p-6 space-y-5">
+            <div className="p-6 space-y-5 overflow-y-auto">
               
               {/* Photo Previews if Selected */}
               {filePreviews.length > 0 ? (
