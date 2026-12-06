@@ -88,3 +88,314 @@ body {
 .breathe {
   animation: breathe 6s ease-in-out infinite;
 }
+
+/* ============================================================
+   3D envelope + wax seal opening (public invitation)
+   Layers: back(0) < card(2) < pocket(20) < flap(30) < seal(40)
+   ============================================================ */
+
+.env-stage {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  perspective: 1500px;
+  perspective-origin: 50% 26%;
+}
+
+.env-scene {
+  transform-style: preserve-3d;
+  transform: rotateX(7deg) rotateZ(-0.6deg);
+  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.env-stage.is-opening .env-scene {
+  transform: rotateX(0deg) rotateZ(0deg) scale(1.03);
+}
+
+.env-body {
+  position: relative;
+  width: min(86vw, 400px);
+  aspect-ratio: 1.42;
+  font-size: clamp(11px, 3.4vw, 15px);
+  border-radius: 12px;
+  border: 1px solid;
+  transform-style: preserve-3d;
+  box-shadow:
+    0 30px 60px -22px rgba(20, 14, 9, 0.42),
+    0 2px 6px rgba(20, 14, 9, 0.10);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Linen/paper grain shared by every surface */
+.env-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(120, 96, 64, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(120, 96, 64, 0.04) 0 1px, transparent 1px 4px);
+}
+
+.env-back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform: translateZ(0px);
+}
+
+.env-card {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 9%;
+  bottom: 14%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  padding: 0.8em;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid;
+  transform: translate3d(0, 0, 2px) scale(0.97);
+  opacity: 0;
+  box-shadow: 0 8px 22px rgba(20, 14, 9, 0.12);
+  transition:
+    transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.5s ease;
+}
+
+.env-stage.is-opening .env-card {
+  transform: translate3d(0, -55%, 92px) scale(1.03);
+  opacity: 1;
+  transition-delay: 0.72s, 0.62s;
+}
+
+.env-card-label {
+  font-size: 0.62em;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+}
+
+.env-card-names {
+  font-size: 1.5em;
+  line-height: 1.15;
+  font-weight: 500;
+}
+
+.env-card-line {
+  display: block;
+  width: 2.4em;
+  height: 1px;
+  opacity: 0.85;
+}
+
+.env-card-date {
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+}
+
+.env-pocket {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  bottom: 0;
+  z-index: 2;
+  border-radius: 0 0 11px 11px;
+  border-top: 1px solid;
+  transform: translateZ(20px);
+  box-shadow: inset 0 10px 14px -10px rgba(20, 14, 9, 0.30);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0.6em 1.4em;
+  pointer-events: none;
+  text-align: center;
+}
+
+/* Two creases read as the folded envelope mouth */
+.env-fold {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  background-image:
+    linear-gradient(to top right, transparent 49.6%, currentColor 49.6%, currentColor 50.4%, transparent 50.4%),
+    linear-gradient(to top left, transparent 49.6%, currentColor 49.6%, currentColor 50.4%, transparent 50.4%);
+}
+
+.env-front-label {
+  position: relative;
+  font-size: 0.60em;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+}
+
+.env-front-guest {
+  position: relative;
+  font-size: 1.02em;
+  line-height: 1.3;
+  max-width: 90%;
+}
+
+.env-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 62%;
+  z-index: 3;
+  transform-origin: top center;
+  transform: rotateX(0deg);
+  transform-style: preserve-3d;
+  transition: transform 1.15s cubic-bezier(0.3, 0.9, 0.2, 1) 0.18s;
+  pointer-events: none;
+}
+
+.env-stage.is-opening .env-flap {
+  transform: rotateX(-172deg);
+}
+
+.env-flap-shape {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-radius: 11px 11px 0 0;
+  transform: translateZ(30px);
+}
+
+.env-flap-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, transparent 55%, rgba(20, 14, 9, 0.16) 100%);
+}
+
+.env-seal {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  z-index: 4;
+  width: 5.4em;
+  height: 5.4em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform: translate(-50%, -50%) translateZ(40px);
+  transition: transform 0.42s cubic-bezier(0.3, 0.9, 0.2, 1), opacity 0.32s ease;
+  filter: drop-shadow(0 6px 12px rgba(20, 14, 9, 0.38));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.env-stage.is-opening .env-seal {
+  transform: translate(-50%, -50%) translateZ(40px) scale(1.35) rotate(-14deg);
+  opacity: 0;
+}
+
+.env-seal-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* irregular edge so it reads as poured wax, not a circle */
+  border-radius: 47% 53% 52% 48% / 51% 49% 53% 47%;
+  box-shadow:
+    inset 0 3px 4px rgba(255, 255, 255, 0.42),
+    inset 0 -5px 9px rgba(0, 0, 0, 0.40),
+    0 2px 4px rgba(20, 14, 9, 0.25);
+}
+
+.env-seal-initials {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.45em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 -1px 2px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+.env-open-btn {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 2rem;
+  padding: 0.85rem 1.9rem;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, opacity 0.22s ease;
+  animation: btnFloat 3.2s ease-in-out infinite;
+}
+
+.env-open-btn:hover { transform: translateY(-2px); }
+.env-open-btn:active { transform: translateY(0) scale(0.985); }
+.env-open-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+@keyframes btnFloat {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+  50% { box-shadow: 0 8px 22px -8px rgba(20, 14, 9, 0.45); }
+}
+
+.env-hint {
+  position: relative;
+  z-index: 10;
+  margin-top: 1.35rem;
+  max-width: 22rem;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  opacity: 0.75;
+  padding: 0 0.5rem;
+}
+
+.env-hint-icon {
+  position: relative;
+  z-index: 10;
+  margin-top: 1.6rem;
+  height: 1rem;
+  width: 1rem;
+  opacity: 0.3;
+}
+
+.env-spark {
+  position: absolute;
+  top: -12px;
+  border-radius: 2px;
+  animation-name: sparkleFall;
+  animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes sparkleFall {
+  0% { opacity: 0; transform: translate3d(0, -14px, 0) rotate(0deg) scale(0.6); }
+  14% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate3d(0, 74vh, 0) rotate(420deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .env-scene { transform: none; transition: none; }
+  .env-flap { transition-duration: 0.35s; }
+  .env-card { transition-duration: 0.35s; }
+  .env-seal { transition-duration: 0.25s; }
+  .env-open-btn { animation: none; }
+  .env-spark { display: none; }
+}

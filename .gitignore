@@ -16,3 +16,8 @@ coverage/
 *.db-wal
 *.sqlite
 /uploads/
+
+# local scratch
+/tmpdata/
+/tmp*.log
+/tmp*.err

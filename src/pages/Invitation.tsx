@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarPlus,
   Check,
@@ -8,12 +8,13 @@ import {
   Gift,
   Heart,
   MapPin,
-  Music2,
-  Play,
+  Music4,
   QrCode,
+  RotateCcw,
   Send,
   Sparkles,
   Users,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -22,6 +23,7 @@ import { navigate } from '../lib/router';
 import { EVENT_TYPE_LABEL, themeById } from '../data/themes';
 import { Captcha } from '../components/Captcha';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { Envelope3D } from '../components/Envelope3D';
 import { Button, Input, Label, Select, Textarea, cn } from '../components/ui';
 
 interface Props {
@@ -79,7 +81,25 @@ export function Invitation({ slug, guestName, openWall }: Props) {
   const [captcha, setCaptcha] = useState({ id: '', answer: '' });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Latest values for callbacks that must stay stable across renders.
+  const dataRef = useRef<PublicInvitation | null>(null);
+  const eventRef = useRef<PublicInvitation['event'] | null>(null);
+
+  useEffect(() => {
+    dataRef.current = data;
+    eventRef.current = data?.event ?? null;
+  }, [data]);
+
+  // Release the audio element when leaving the invitation.
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     api.get<PublicInvitation>(`/public/invitation/${slug}`)
@@ -105,6 +125,42 @@ export function Invitation({ slug, guestName, openWall }: Props) {
     return new Date(data.event.eventAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   }, [data]);
 
+  /** Starts the soundscape. Called from the envelope tap so autoplay is allowed. */
+  const startMusic = useCallback(() => {
+    if (!eventRef.current?.audioUrl || !dataRef.current?.capabilities.music) return;
+    try {
+      if (!audioRef.current) {
+        const audio = new Audio(eventRef.current.audioUrl);
+        audio.loop = true;
+        audio.volume = 0.55;
+        audioRef.current = audio;
+      }
+      void audioRef.current
+        .play()
+        .then(() => setMusicOn(true))
+        .catch(() => setMusicOn(false));
+    } catch {
+      setMusicOn(false);
+    }
+  }, []);
+
+  /** Muting must never touch the invitation view itself. */
+  const toggleMusic = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      startMusic();
+      return;
+    }
+    if (audio.paused) {
+      void audio.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false));
+    } else {
+      audio.pause();
+      setMusicOn(false);
+    }
+  }, [startMusic]);
+
+  // Every hook lives above the early returns: a hook after them changes the
+  // hook count between renders and React tears the tree down (#310).
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-cream px-6">
@@ -147,44 +203,28 @@ export function Invitation({ slug, guestName, openWall }: Props) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const toggleMusic = () => {
-    if (!e.audioUrl || !data.capabilities.music) return;
-    if (!audioRef.current) {
-      audioRef.current = new Audio(e.audioUrl);
-      audioRef.current.loop = true;
-    }
-    if (audioRef.current.paused) {
-      void audioRef.current.play();
-      setOpened(true);
-    } else {
-      audioRef.current.pause();
-      setOpened(false);
-    }
+  const replayEnvelope = () => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+    setMusicOn(false);
+    setReplayKey((k) => k + 1);
+    setOpened(false);
   };
 
   // Envelope gate: first impression matters, so the cover stays clean.
   if (!opened) {
     return (
-      <div className="relative min-h-screen overflow-hidden" style={style}>
-        <img src={heroPhoto} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0" style={{ background: theme.overlay }} />
-        <div className="relative flex min-h-screen flex-col items-center justify-center px-6 text-center text-white">
-          <p className="text-[10px] uppercase tracking-[0.4em] opacity-80">{EVENT_TYPE_LABEL[e.type] || 'Davet'}</p>
-          <h1 className="mt-4 font-display text-5xl font-light leading-tight sm:text-6xl" style={{ fontFamily: theme.fonts.display }}>
-            {e.brideName}
-            <span className="mx-3 opacity-70">&</span>
-            {e.groomName}
-          </h1>
-          <p className="mt-3 text-sm opacity-85">{dateText}{timeText ? ` · ${timeText}` : ''}</p>
-          <button
-            onClick={toggleMusic}
-            className="mt-10 inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/10 px-6 py-3 text-xs font-semibold uppercase tracking-[0.2em] backdrop-blur transition hover:bg-white/20"
-          >
-            <Play className="h-3.5 w-3.5" /> {t('demo.open')}
-          </button>
-          {guestName && <p className="mt-8 text-xs opacity-70">Sayın {guestName}</p>}
-        </div>
-      </div>
+      <Envelope3D
+        key={replayKey}
+        theme={theme}
+        couple={`${e.brideName || ''} & ${e.groomName || ''}`}
+        dateText={`${dateText}${timeText ? ` · ${timeText}` : ''}`}
+        typeLabel={EVENT_TYPE_LABEL[e.type] || 'Davet'}
+        guestName={guestName}
+        invitationText={e.invitationText}
+        onActivate={startMusic}
+        onComplete={() => setOpened(true)}
+      />
     );
   }
 
@@ -438,16 +478,32 @@ export function Invitation({ slug, guestName, openWall }: Props) {
         </section>
       )}
 
-      {data.capabilities.music && e.audioUrl && (
+      {/* Floating controls: sound + replay the envelope */}
+      <div className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-2">
+        {data.capabilities.music && e.audioUrl && (
+          <button
+            onClick={toggleMusic}
+            className="flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105"
+            style={{ background: theme.colors.accent, color: theme.colors.surface }}
+            aria-label={musicOn ? 'Sesi kapat' : 'Sesi aç'}
+            aria-pressed={musicOn}
+          >
+            {musicOn ? <Music4 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+          </button>
+        )}
         <button
-          onClick={toggleMusic}
-          className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-lg"
-          style={{ background: theme.colors.accent }}
-          aria-label="Müzik"
+          onClick={replayEnvelope}
+          className="flex items-center gap-1.5 rounded-full border px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] shadow-sm backdrop-blur"
+          style={{
+            background: `${theme.colors.surface}d9`,
+            borderColor: theme.colors.line,
+            color: theme.colors.ink,
+          }}
+          aria-label="Zarfı tekrar göster"
         >
-          <Music2 className={cn('h-5 w-5', opened && 'animate-pulse')} />
+          <RotateCcw className="h-3 w-3" /> Zarfı tekrar göster
         </button>
-      )}
+      </div>
 
       <footer className="px-6 py-8 text-center text-[10px] uppercase tracking-[0.25em]" style={{ color: theme.colors.muted, borderTop: `1px solid ${theme.colors.line}` }}>
         {data.whiteLabel ? (
