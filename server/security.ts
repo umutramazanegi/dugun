@@ -1,0 +1,176 @@
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
+import type { Request, Response } from 'express';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'polimersoft-dugun-change-me';
+const APP_SECRET = process.env.APP_SECRET || JWT_SECRET;
+
+export const COOKIE_NAME = 'ps_davetiye_session';
+
+export type SessionPayload = {
+  userId: string;
+  tenantId: string;
+  role: 'super_admin' | 'owner' | 'staff';
+};
+
+export function signSession(payload: SessionPayload): string {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: '30d' });
+}
+
+export function verifySession(token: string): SessionPayload | null {
+  try {
+    return jwt.verify(token, JWT_SECRET) as SessionPayload;
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionCookie(req: Request, res: Response, payload: SessionPayload): void {
+  res.cookie(COOKIE_NAME, signSession(payload), {
+    httpOnly: true,
+    secure: req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https',
+    sameSite: 'strict',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+}
+
+export function clearSessionCookie(res: Response): void {
+  res.clearCookie(COOKIE_NAME, { path: '/' });
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i === -1) continue;
+    out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+export function readSession(req: Request): SessionPayload | null {
+  const auth = req.headers.authorization;
+  if (auth && auth.startsWith('Bearer ')) {
+    const fromHeader = verifySession(auth.slice(7));
+    if (fromHeader) return fromHeader;
+  }
+  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  return token ? verifySession(token) : null;
+}
+
+// ---------- Secret encryption at rest ----------
+
+const KEY = crypto.createHash('sha256').update(APP_SECRET).digest();
+
+export function encryptJson(value: unknown): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+}
+
+// ---------- CAPTCHA (built-in SVG, no third-party dependency) ----------
+
+type CaptchaEntry = { answer: string; expires: number };
+const captchaStore = new Map<string, CaptchaEntry>();
+
+function randomCode(len = 5): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < len; i++) out += alphabet[crypto.randomInt(alphabet.length)];
+  return out;
+}
+
+export function createCaptcha(): { id: string; svg: string } {
+  const id = crypto.randomUUID();
+  const code = randomCode();
+  captchaStore.set(id, { answer: code, expires: Date.now() + 5 * 60 * 1000 });
+  for (const [k, v] of captchaStore) if (v.expires < Date.now()) captchaStore.delete(k);
+
+  const width = 150;
+  const height = 52;
+  const chars = code
+    .split('')
+    .map((ch, i) => {
+      const x = 18 + i * 25;
+      const y = 34 + (crypto.randomInt(9) - 4);
+      const rot = crypto.randomInt(28) - 14;
+      return `<text x="${x}" y="${y}" font-size="25" font-family="Georgia,serif" font-weight="700" fill="#3f2d22" transform="rotate(${rot} ${x} ${y})">${ch}</text>`;
+    })
+    .join('');
+  const noise = Array.from({ length: 5 })
+    .map(() => {
+      const x1 = crypto.randomInt(width);
+      const y1 = crypto.randomInt(height);
+      const x2 = crypto.randomInt(width);
+      const y2 = crypto.randomInt(height);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#b9a48f" stroke-width="1.1" opacity="0.7"/>`;
+    })
+    .join('');
+
+  return {
+    id,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="captcha"><rect width="${width}" height="${height}" rx="10" fill="#f6efe6"/>${noise}${chars}</svg>`,
+  };
+}
+
+export function verifyCaptcha(id: string | undefined, answer: string | undefined): boolean {
+  if (!id || !answer) return false;
+  const entry = captchaStore.get(id);
+  if (!entry) return false;
+  captchaStore.delete(id);
+  if (entry.expires < Date.now()) return false;
+  return entry.answer.toUpperCase() === answer.trim().toUpperCase();
+}
+
+// ---------- Rate limiting ----------
+
+type Bucket = { count: number; reset: number };
+const buckets = new Map<string, Bucket>();
+
+export function rateLimit(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const b = buckets.get(key);
+  if (!b || b.reset < now) {
+    buckets.set(key, { count: 1, reset: now + windowMs });
+    return true;
+  }
+  if (b.count >= limit) return false;
+  b.count += 1;
+  return true;
+}
+
+export function clientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+// ---------- Input hygiene ----------
+
+export function clean(value: unknown, max = 2000): string {
+  if (value === null || value === undefined) return '';
+  return String(value).trim().slice(0, max);
+}
+
+/** Guard against CSV formula injection in exports. */
+export function csvCell(value: unknown): string {
+  const s = value === null || value === undefined ? '' : String(value);
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
+/** Only plain, URL-safe slugs leave the API. */
+export function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o')
+    .replace(/ş/g, 's').replace(/ü/g, 'u')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+export const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime'];

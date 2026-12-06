@@ -1,0 +1,851 @@
+import crypto from 'crypto';
+import type { Express, NextFunction, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import QRCode from 'qrcode';
+import { audit, getDb, getSiteSettings, nowIso, setSiteSetting } from './db';
+import {
+  ALLOWED_IMAGE,
+  ALLOWED_VIDEO,
+  clean,
+  clearSessionCookie,
+  clientIp,
+  createCaptcha,
+  csvCell,
+  rateLimit,
+  readSession,
+  setSessionCookie,
+  slugify,
+  verifyCaptcha,
+  type SessionPayload,
+} from './security';
+import {
+  licenseStatus,
+  limitsSummary,
+  mediaLimit,
+  mediaUsage,
+  planOf,
+  rsvpLimit,
+  rsvpUsage,
+  tenantPlan,
+  eventLimit,
+  eventUsage,
+  featureOn,
+  uuid,
+} from './licensing';
+import { PLANS, PLAN_ORDER, type PlanId } from '../src/shared/plans';
+import { mailShell, sendMail } from './mailer';
+
+type Authed = Request & { session: SessionPayload };
+
+const fail = (res: Response, status: number, error: string, code?: string) => res.status(status).json({ error, code });
+
+function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const session = readSession(req);
+  if (!session) return fail(res, 401, 'Giriş yapmanız gerekiyor.');
+  (req as Authed).session = session;
+  next();
+}
+
+function requireSuper(req: Request, res: Response, next: NextFunction) {
+  const session = readSession(req);
+  if (!session) return fail(res, 401, 'Giriş yapmanız gerekiyor.');
+  if (session.role !== 'super_admin') return fail(res, 403, 'Bu alan için yetkiniz yok.');
+  (req as Authed).session = session;
+  next();
+}
+
+function issueOtp(userId: string, email: string | null) {
+  const db = getDb();
+  const code = String(crypto.randomInt(100000, 1000000));
+  db.prepare('DELETE FROM otp_codes WHERE user_id = ?').run(userId);
+  db.prepare('INSERT INTO otp_codes (id,user_id,code_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?)').run(
+    uuid(), userId, bcrypt.hashSync(code, 10), new Date(Date.now() + 10 * 60 * 1000).toISOString(), nowIso(),
+  );
+
+  const site = getSiteSettings();
+  if (!email || !site.smtp_host) {
+    db.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(userId);
+    console.warn(`[OTP] SMTP yok, ${email || userId} otomatik doğrulandı. Kod: ${code}`);
+    return { autoVerified: true, devCode: process.env.NODE_ENV !== 'production' ? code : undefined };
+  }
+
+  void sendMail(
+    email,
+    'Polimersoft doğrulama kodunuz',
+    `Doğrulama kodunuz: ${code}\n\nKod 10 dakika geçerlidir.`,
+    mailShell('E-posta doğrulama', `<p>Doğrulama kodunuz:</p><p style="font-size:30px;letter-spacing:8px;font-weight:700;color:#2f2620">${code}</p><p>Kod 10 dakika geçerlidir.</p>`),
+  ).then((r) => { if (!r.success) console.error('[OTP] gönderilemedi:', r.detail); });
+
+  return { autoVerified: false, devCode: undefined };
+}
+
+function publicEventPayload(slug: string) {
+  const db = getDb();
+  const event = db.prepare('SELECT * FROM events WHERE slug = ? AND is_published = 1').get(slug) as
+    | Record<string, any>
+    | undefined;
+  if (!event) return null;
+  const tenant = db.prepare('SELECT name, white_label FROM tenants WHERE id = ?').get(event.tenant_id) as
+    | { name: string; white_label: number }
+    | undefined;
+  const plan = planOf(event.tenant_id);
+
+  const memories = db
+    .prepare("SELECT id, guest_name, type, url, message, created_at FROM memories WHERE event_id = ? AND status = 'approved' ORDER BY created_at DESC LIMIT 120")
+    .all(event.id);
+
+  const stats = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN status='yes' THEN adults+children ELSE 0 END),0) AS attending,
+              COUNT(*) AS responses FROM guests WHERE event_id = ?`,
+    )
+    .get(event.id) as { attending: number; responses: number };
+
+  return {
+    event: {
+      id: event.id,
+      slug: event.slug,
+      type: event.type,
+      title: event.title,
+      brideName: event.bride_name,
+      groomName: event.groom_name,
+      brideParents: event.bride_parents,
+      groomParents: event.groom_parents,
+      eventAt: event.event_at,
+      venueName: event.venue_name,
+      venueAddress: event.venue_address,
+      mapUrl: event.map_url,
+      kinaAt: event.kina_at,
+      kinaVenue: event.kina_venue,
+      theme: event.theme,
+      palette: event.palette,
+      fontPair: event.font_pair,
+      heroPhoto: event.hero_photo,
+      gallery: safeJson(event.gallery_images, []),
+      audioUrl: event.audio_url,
+      story: event.story,
+      timeline: safeJson(event.timeline, []),
+      invitationText: event.invitation_text,
+      showCountdown: Boolean(event.show_countdown),
+      showGift: Boolean(event.show_gift),
+      iban: event.iban,
+      ibanHolder: event.iban_holder,
+      allowMemoryWall: Boolean(event.allow_memory_wall) && plan.features.memoryWall,
+    },
+    host: tenant?.name || 'Polimersoft',
+    whiteLabel: Boolean(tenant?.white_label) && plan.features.whiteLabel,
+    memories,
+    stats: { attending: stats.attending, responses: stats.responses },
+    capabilities: {
+      countdown: plan.features.countdown,
+      music: plan.features.music,
+      multiLanguage: plan.features.multiLanguage,
+      memoryWall: plan.features.memoryWall,
+    },
+  };
+}
+
+function safeJson(value: unknown, fallback: unknown) {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(String(value));
+  } catch {
+    return fallback;
+  }
+}
+
+export function registerRoutes(app: Express): void {
+  const db = getDb();
+
+  app.get('/api/health', (_req, res) => res.json({ ok: true, time: nowIso() }));
+
+  // ---------------- PUBLIC ----------------
+
+  app.get('/api/public/site', (_req, res) => {
+    const s = getSiteSettings();
+    let prices: Record<string, string> = {};
+    try { prices = JSON.parse(s.plan_prices || '{}'); } catch { prices = {}; }
+    res.json({
+      brand_name: s.brand_name,
+      whatsapp_number: s.whatsapp_number,
+      support_email: s.support_email,
+      about_text: s.about_text,
+      contact_text: s.contact_text,
+      plan_prices: prices,
+      kvkk_text: s.kvkk_text,
+      cookie_policy_text: s.cookie_policy_text,
+      privacy_policy_text: s.privacy_policy_text,
+      terms_text: s.terms_text,
+    });
+  });
+
+  app.get('/api/public/themes', (_req, res) => res.json(THEME_META));
+
+  app.get('/api/public/invitation/:slug', (req, res) => {
+    const payload = publicEventPayload(clean(req.params.slug, 80));
+    if (!payload) return fail(res, 404, 'Davetiye bulunamadı.');
+    getDb().prepare('UPDATE events SET view_count = view_count + 1 WHERE id = ?').run(payload.event.id);
+    res.json(payload);
+  });
+
+  app.post('/api/public/rsvp/:slug', (req, res) => {
+    if (!rateLimit(`rsvp:${clientIp(req)}`, 12, 10 * 60 * 1000)) {
+      return fail(res, 429, 'Çok fazla deneme. Lütfen birkaç dakika sonra tekrar deneyin.');
+    }
+    const event = getDb().prepare('SELECT id, tenant_id FROM events WHERE slug = ? AND is_published = 1').get(clean(req.params.slug, 80)) as
+      | { id: string; tenant_id: string }
+      | undefined;
+    if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
+
+    const { captchaId, captcha } = req.body || {};
+    if (!verifyCaptcha(captchaId, captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+
+    const name = clean(req.body?.name, 120);
+    const status = ['yes', 'no', 'maybe'].includes(req.body?.status) ? req.body.status : 'yes';
+    const adults = Math.max(0, Math.min(20, Number(req.body?.adults) || 0));
+    const children = Math.max(0, Math.min(20, Number(req.body?.children) || 0));
+    const note = clean(req.body?.note, 600);
+    const phone = clean(req.body?.phone, 40);
+    if (!name) return fail(res, 400, 'Adınızı yazın.');
+
+    const limit = rsvpLimit(event.tenant_id);
+    if (limit !== null && rsvpUsage(event.tenant_id) >= limit) {
+      return fail(res, 403, 'Bu davetiyenin katılım kaydı sınırı doldu. Lütfen ev sahibiyle iletişime geçin.', 'RSVP_LIMIT');
+    }
+
+    getDb()
+      .prepare(
+        'INSERT INTO guests (id,tenant_id,event_id,name,phone,status,adults,children,note,created_at,responded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .run(uuid(), event.tenant_id, event.id, name, phone, status, adults, children, note, nowIso(), nowIso());
+    audit(event.tenant_id, 'guest', 'rsvp.create', `${name} → ${status}`, clientIp(req));
+    res.json({ success: true });
+  });
+
+  app.get('/api/public/invitation/:slug/memory-feed', (req, res) => {
+    const event = getDb().prepare('SELECT id FROM events WHERE slug = ?').get(clean(req.params.slug, 80)) as
+      | { id: string }
+      | undefined;
+    if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
+    res.json(
+      getDb()
+        .prepare("SELECT id, guest_name, type, url, message, created_at FROM memories WHERE event_id = ? AND status='approved' ORDER BY created_at DESC LIMIT 60")
+        .all(event.id),
+    );
+  });
+
+  app.post('/api/public/contact', (req, res) => {
+    if (!rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
+    if (!verifyCaptcha(req.body?.captchaId, req.body?.captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    getDb()
+      .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at) VALUES (?,?,?,?,?,?)')
+      .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso());
+    res.json({ success: true });
+  });
+
+  app.post('/api/public/order', (req, res) => {
+    if (!rateLimit(`order:${clientIp(req)}`, 6, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
+    const name = clean(req.body?.customer_name, 120);
+    const phone = clean(req.body?.phone, 40);
+    if (!name || !phone) return fail(res, 400, 'Ad ve telefon gerekli.');
+    getDb()
+      .prepare('INSERT INTO orders (id,customer_name,phone,package_id,note,status,created_at) VALUES (?,?,?,?,?,?,?)')
+      .run(uuid(), name, phone, clean(req.body?.package_id, 40), clean(req.body?.note, 600), 'new', nowIso());
+    res.json({ success: true });
+  });
+
+  // ---------------- AUTH ----------------
+
+  app.get('/api/auth/captcha', (_req, res) => res.json(createCaptcha()));
+
+  app.post('/api/auth/register', (req, res) => {
+    if (!rateLimit(`register:${clientIp(req)}`, 8, 15 * 60 * 1000)) return fail(res, 429, 'Çok fazla kayıt denemesi.');
+    const { captchaId, captcha } = req.body || {};
+    if (!verifyCaptcha(captchaId, captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+
+    const username = clean(req.body?.username, 60).toLowerCase();
+    const email = clean(req.body?.email, 160).toLowerCase();
+    const password = String(req.body?.password || '');
+    const name = clean(req.body?.name, 120);
+    const kind = req.body?.kind === 'agency' ? 'agency' : 'couple';
+
+    if (username.length < 3) return fail(res, 400, 'Kullanıcı adı en az 3 karakter olmalı.');
+    if (password.length < 8) return fail(res, 400, 'Şifre en az 8 karakter olmalı.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 400, 'Geçerli bir e-posta girin.');
+    if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return fail(res, 400, 'Bu kullanıcı adı alınmış.');
+
+    const tenantId = uuid();
+    const userId = uuid();
+    const now = nowIso();
+    const trialEnd = new Date(Date.now() + PLANS.trial.days * 86400000).toISOString();
+
+    db.transaction(() => {
+      db.prepare('INSERT INTO tenants (id,name,kind,owner_email,created_at) VALUES (?,?,?,?,?)').run(
+        tenantId, name || `${username} etkinliği`, kind, email, now,
+      );
+      db.prepare(
+        'INSERT INTO users (id,tenant_id,username,password,email,email_verified,role,is_active,created_at) VALUES (?,?,?,?,?,0,?,1,?)',
+      ).run(userId, tenantId, username, bcrypt.hashSync(password, 10), email, 'owner', now);
+      db.prepare('INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)').run(
+        uuid(), tenantId, 'trial', 'active', now, trialEnd, now,
+      );
+    })();
+
+    const otp = issueOtp(userId, email);
+    if (otp.autoVerified) {
+      setSessionCookie(req, res, { userId, tenantId, role: 'owner' });
+      return res.json({ verified: true });
+    }
+    res.json({ pending: true, email, devCode: otp.devCode });
+  });
+
+  app.post('/api/auth/verify', (req, res) => {
+    if (!rateLimit(`verify:${clientIp(req)}`, 15, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla deneme.');
+    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(clean(req.body?.username, 60).toLowerCase()) as
+      | { id: string; tenant_id: string; role: SessionPayload['role'] }
+      | undefined;
+    if (!user) return fail(res, 400, 'Kullanıcı bulunamadı.');
+
+    const otp = db.prepare('SELECT * FROM otp_codes WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').get(user.id) as
+      | { id: string; code_hash: string; expires_at: string; attempts: number }
+      | undefined;
+    if (!otp) return fail(res, 400, 'Doğrulama kodu yok. Tekrar gönderin.');
+    if (otp.attempts >= 5) {
+      db.prepare('DELETE FROM otp_codes WHERE id = ?').run(otp.id);
+      return fail(res, 400, 'Çok fazla yanlış deneme. Yeni kod isteyin.');
+    }
+    if (new Date(otp.expires_at).getTime() < Date.now()) return fail(res, 400, 'Kodun süresi doldu.');
+    if (!bcrypt.compareSync(String(req.body?.code || ''), otp.code_hash)) {
+      db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(otp.id);
+      return fail(res, 400, 'Kod hatalı.');
+    }
+    db.prepare('DELETE FROM otp_codes WHERE id = ?').run(otp.id);
+    db.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(user.id);
+    setSessionCookie(req, res, { userId: user.id, tenantId: user.tenant_id, role: user.role });
+    res.json({ success: true });
+  });
+
+  app.post('/api/auth/resend', (req, res) => {
+    if (!rateLimit(`resend:${clientIp(req)}`, 4, 10 * 60 * 1000)) return fail(res, 429, 'Çok sık istediniz, biraz bekleyin.');
+    const user = db.prepare('SELECT id, email, tenant_id, role FROM users WHERE username = ?').get(clean(req.body?.username, 60).toLowerCase()) as
+      | { id: string; email: string | null; tenant_id: string; role: SessionPayload['role'] }
+      | undefined;
+    if (!user) return fail(res, 400, 'Kullanıcı bulunamadı.');
+    const otp = issueOtp(user.id, user.email);
+    if (otp.autoVerified) {
+      setSessionCookie(req, res, { userId: user.id, tenantId: user.tenant_id, role: user.role });
+      return res.json({ verified: true });
+    }
+    res.json({ success: true, devCode: otp.devCode });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    if (!rateLimit(`login:${clientIp(req)}`, 12, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla giriş denemesi.');
+    if (!verifyCaptcha(req.body?.captchaId, req.body?.captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+
+    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(clean(req.body?.username, 60).toLowerCase()) as
+      | { id: string; tenant_id: string; password: string; role: SessionPayload['role']; is_active: number; email_verified: number }
+      | undefined;
+    if (!user || !bcrypt.compareSync(String(req.body?.password || ''), user.password)) {
+      return fail(res, 401, 'Kullanıcı adı veya şifre hatalı.');
+    }
+    if (!user.is_active) return fail(res, 403, 'Hesabınız dondurulmuş.', 'ACCOUNT_DISABLED');
+    if (user.role !== 'super_admin' && !user.email_verified) {
+      return fail(res, 403, 'E-posta doğrulaması gerekiyor.', 'EMAIL_UNVERIFIED');
+    }
+    if (user.role !== 'super_admin') {
+      const status = licenseStatus(user.tenant_id);
+      if (status.state === 'expired' || status.state === 'none') {
+        return fail(res, 403, 'Lisans süreniz doldu. Yenilemek için info@polimersoft.com ile iletişime geçin.', 'LICENSE_EXPIRED');
+      }
+    }
+    setSessionCookie(req, res, { userId: user.id, tenantId: user.tenant_id, role: user.role });
+    audit(user.tenant_id, user.id, 'auth.login', 'giriş', clientIp(req));
+    res.json({ success: true, role: user.role });
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    clearSessionCookie(res);
+    res.json({ success: true });
+  });
+
+  app.get('/api/auth/me', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const user = db
+      .prepare('SELECT id, username, email, role, tenant_id, created_at FROM users WHERE id = ?')
+      .get(session.userId) as Record<string, unknown> | undefined;
+    if (!user) return fail(res, 401, 'Oturum geçersiz.');
+    const tenant = db.prepare('SELECT id, name, kind, white_label FROM tenants WHERE id = ?').get(session.tenantId);
+    const status = licenseStatus(session.tenantId);
+    const plan = tenantPlan(session.tenantId);
+    res.json({
+      user,
+      tenant,
+      license: status,
+      plan,
+      features: planOf(session.tenantId).features,
+      limits: limitsSummary(session.tenantId),
+      themeCount: planOf(session.tenantId).themeCount,
+    });
+  });
+
+  // ---------------- EVENTS ----------------
+
+  app.get('/api/events', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const rows = db
+      .prepare(
+        `SELECT e.*, (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id) AS rsvp_count,
+                (SELECT COALESCE(SUM(CASE WHEN g.status='yes' THEN g.adults+g.children ELSE 0 END),0) FROM guests g WHERE g.event_id = e.id) AS attending,
+                (SELECT COUNT(*) FROM memories m WHERE m.event_id = e.id AND m.status='pending') AS pending_memories
+         FROM events e WHERE e.tenant_id = ? AND e.is_archived = 0 ORDER BY e.created_at DESC`,
+      )
+      .all(session.tenantId) as Record<string, unknown>[];
+    res.json(rows.map((r) => ({ ...r, gallery: safeJson(r.gallery_images, []), timeline: safeJson(r.timeline, []) })));
+  });
+
+  app.post('/api/events', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const limit = eventLimit(session.tenantId);
+    if (limit !== null && eventUsage(session.tenantId) >= limit) {
+      return fail(res, 403, `Paketinizde en fazla ${limit} aktif davetiye oluşturabilirsiniz.`, 'EVENT_LIMIT');
+    }
+    const b = req.body || {};
+    const bride = clean(b.bride_name, 60);
+    const groom = clean(b.groom_name, 60);
+    if (!bride || !groom) return fail(res, 400, 'İsimler zorunlu.');
+
+    const base = slugify(`${bride}-${groom}`) || 'davetiye';
+    let slug = base;
+    let i = 1;
+    while (db.prepare('SELECT 1 FROM events WHERE slug = ?').get(slug)) slug = `${base}-${++i}`;
+
+    const id = uuid();
+    db.prepare(
+      `INSERT INTO events (id,tenant_id,slug,type,title,bride_name,groom_name,bride_parents,groom_parents,event_at,venue_name,venue_address,map_url,kina_at,kina_venue,theme,palette,font_pair,hero_photo,audio_url,invitation_text,show_countdown,show_gift,iban,iban_holder,allow_memory_wall,is_published,created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`,
+    ).run(
+      id, session.tenantId, slug, clean(b.type, 20) || 'dugun', clean(b.title, 120), bride, groom,
+      clean(b.bride_parents, 160), clean(b.groom_parents, 160), clean(b.event_at, 40), clean(b.venue_name, 180),
+      clean(b.venue_address, 300), clean(b.map_url, 500), clean(b.kina_at, 40), clean(b.kina_venue, 180),
+      clean(b.theme, 40) || 'klasik', clean(b.palette, 200), clean(b.font_pair, 60), clean(b.hero_photo, 500),
+      clean(b.audio_url, 500), clean(b.invitation_text, 1200), b.show_countdown === false ? 0 : 1,
+      featureOn(session.tenantId, 'giftBox') && b.show_gift ? 1 : 0, clean(b.iban, 60), clean(b.iban_holder, 120),
+      featureOn(session.tenantId, 'memoryWall') && b.allow_memory_wall !== false ? 1 : 0, nowIso(),
+    );
+    audit(session.tenantId, session.userId, 'event.create', slug, clientIp(req));
+    res.json({ success: true, id, slug });
+  });
+
+  app.put('/api/events/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const existing = db.prepare('SELECT id FROM events WHERE id = ? AND tenant_id = ?').get(req.params.id, session.tenantId);
+    if (!existing) return fail(res, 404, 'Davetiye bulunamadı.');
+
+    const b = req.body || {};
+    const fields: Record<string, unknown> = {};
+    const map: Record<string, string> = {
+      type: 'type', title: 'title', bride_name: 'bride_name', groom_name: 'groom_name',
+      bride_parents: 'bride_parents', groom_parents: 'groom_parents', event_at: 'event_at',
+      venue_name: 'venue_name', venue_address: 'venue_address', map_url: 'map_url', kina_at: 'kina_at',
+      kina_venue: 'kina_venue', theme: 'theme', palette: 'palette', font_pair: 'font_pair',
+      hero_photo: 'hero_photo', audio_url: 'audio_url', story: 'story', invitation_text: 'invitation_text',
+      iban: 'iban', iban_holder: 'iban_holder',
+    };
+    for (const [k, col] of Object.entries(map)) {
+      if (b[k] !== undefined) fields[col] = typeof b[k] === 'string' ? clean(b[k], k === 'story' ? 4000 : 1200) : b[k];
+    }
+    if (b.gallery !== undefined) fields.gallery_images = JSON.stringify(b.gallery).slice(0, 20000);
+    if (b.timeline !== undefined) fields.timeline = JSON.stringify(b.timeline).slice(0, 20000);
+    if (b.show_countdown !== undefined) fields.show_countdown = b.show_countdown ? 1 : 0;
+    if (b.show_gift !== undefined) fields.show_gift = b.show_gift && featureOn(session.tenantId, 'giftBox') ? 1 : 0;
+    if (b.allow_memory_wall !== undefined) {
+      fields.allow_memory_wall = b.allow_memory_wall && featureOn(session.tenantId, 'memoryWall') ? 1 : 0;
+    }
+    if (b.memory_approved !== undefined) fields.memory_approved = b.memory_approved ? 1 : 0;
+    if (b.is_published !== undefined) fields.is_published = b.is_published ? 1 : 0;
+    if (b.is_archived !== undefined) fields.is_archived = b.is_archived ? 1 : 0;
+
+    const keys = Object.keys(fields);
+    if (!keys.length) return res.json({ success: true });
+    db.prepare(`UPDATE events SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ? AND tenant_id = ?`)
+      .run(...keys.map((k) => fields[k]), req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/events/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    db.prepare('DELETE FROM events WHERE id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    db.prepare('DELETE FROM guests WHERE event_id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    db.prepare('DELETE FROM memories WHERE event_id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  // ---------------- GUESTS / RSVP ----------------
+
+  app.get('/api/events/:id/guests', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const owns = db.prepare('SELECT 1 FROM events WHERE id = ? AND tenant_id = ?').get(req.params.id, session.tenantId);
+    if (!owns) return fail(res, 404, 'Davetiye bulunamadı.');
+    res.json(db.prepare('SELECT * FROM guests WHERE event_id = ? AND tenant_id = ? ORDER BY created_at DESC').all(req.params.id, session.tenantId));
+  });
+
+  app.post('/api/events/:id/guests', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const owns = db.prepare('SELECT 1 FROM events WHERE id = ? AND tenant_id = ?').get(req.params.id, session.tenantId);
+    if (!owns) return fail(res, 404, 'Davetiye bulunamadı.');
+    const limit = rsvpLimit(session.tenantId);
+    if (limit !== null && rsvpUsage(session.tenantId) >= limit) {
+      return fail(res, 403, `Katılım kaydı sınırı (${limit}) doldu.`, 'RSVP_LIMIT');
+    }
+    const name = clean(req.body?.name, 120);
+    if (!name) return fail(res, 400, 'İsim gerekli.');
+    const id = uuid();
+    const token = crypto.randomBytes(8).toString('hex');
+    db.prepare('INSERT INTO guests (id,tenant_id,event_id,name,phone,email,status,table_no,token,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(id, session.tenantId, req.params.id, name, clean(req.body?.phone, 40), clean(req.body?.email, 160), 'invited', clean(req.body?.table_no, 20), token, nowIso());
+    res.json({ success: true, id, token });
+  });
+
+  app.put('/api/guests/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const b = req.body || {};
+    db.prepare('UPDATE guests SET name = COALESCE(?, name), status = COALESCE(?, status), table_no = COALESCE(?, table_no), note = COALESCE(?, note) WHERE id = ? AND tenant_id = ?')
+      .run(
+        b.name !== undefined ? clean(b.name, 120) : null,
+        ['invited', 'yes', 'no', 'maybe', 'pending'].includes(b.status) ? b.status : null,
+        b.table_no !== undefined ? clean(b.table_no, 20) : null,
+        b.note !== undefined ? clean(b.note, 600) : null,
+        req.params.id, session.tenantId,
+      );
+    res.json({ success: true });
+  });
+
+  app.delete('/api/guests/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    db.prepare('DELETE FROM guests WHERE id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  app.get('/api/events/:id/guests.csv', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    if (!featureOn(session.tenantId, 'guestExport')) return fail(res, 403, 'Davetli listesi dışa aktarma paketinizde kapalı.', 'FEATURE_LOCKED');
+    const rows = db.prepare('SELECT * FROM guests WHERE event_id = ? AND tenant_id = ? ORDER BY name').all(req.params.id, session.tenantId) as Record<string, unknown>[];
+    const header = ['Ad Soyad', 'Telefon', 'Durum', 'Yetişkin', 'Çocuk', 'Masa', 'Not'];
+    const lines = [header.join(',')];
+    for (const g of rows) {
+      lines.push(
+        [g.name, g.phone, g.status, g.adults, g.children, g.table_no, g.note]
+          .map((v) => `"${String(csvCell(v ?? '')).replace(/"/g, '""')}"`)
+          .join(','),
+      );
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="davetli-listesi.csv"');
+    res.send('\ufeff' + lines.join('\n'));
+  });
+
+  app.get('/api/events/:id/seat-map', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    if (!featureOn(session.tenantId, 'seating')) return fail(res, 403, 'Masa planı paketinizde kapalı.', 'FEATURE_LOCKED');
+    const tables = db.prepare('SELECT * FROM tables_plan WHERE event_id = ? AND tenant_id = ? ORDER BY name').all(req.params.id, session.tenantId);
+    const guests = db.prepare("SELECT id, name, table_no, status, adults, children FROM guests WHERE event_id = ? AND tenant_id = ?").all(req.params.id, session.tenantId);
+    res.json({ tables, guests });
+  });
+
+  app.post('/api/events/:id/tables', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    if (!featureOn(session.tenantId, 'seating')) return fail(res, 403, 'Masa planı paketinizde kapalı.', 'FEATURE_LOCKED');
+    const name = clean(req.body?.name, 60);
+    if (!name) return fail(res, 400, 'Masa adı gerekli.');
+    db.prepare('INSERT INTO tables_plan (id,tenant_id,event_id,name,capacity,created_at) VALUES (?,?,?,?,?,?)')
+      .run(uuid(), session.tenantId, req.params.id, name, Math.max(1, Number(req.body?.capacity) || 10), nowIso());
+    res.json({ success: true });
+  });
+
+  app.delete('/api/tables/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    db.prepare('DELETE FROM tables_plan WHERE id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  // ---------------- MEMORY WALL ----------------
+
+  app.get('/api/events/:id/memories', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    res.json(db.prepare('SELECT * FROM memories WHERE event_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 300').all(req.params.id, session.tenantId));
+  });
+
+  app.put('/api/memories/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const status = ['approved', 'rejected', 'pending'].includes(req.body?.status) ? req.body.status : null;
+    if (!status) return fail(res, 400, 'Geçersiz durum.');
+    db.prepare('UPDATE memories SET status = ? WHERE id = ? AND tenant_id = ?').run(status, req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/memories/:id', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    db.prepare('DELETE FROM memories WHERE id = ? AND tenant_id = ?').run(req.params.id, session.tenantId);
+    res.json({ success: true });
+  });
+
+  /** Guest upload endpoint (public, no login). File is handled by multer upstream. */
+  app.post('/api/public/memory/:slug', (req, res) => {
+    if (!rateLimit(`mem:${clientIp(req)}`, 30, 60 * 60 * 1000)) return fail(res, 429, 'Çok fazla yükleme.');
+    const event = getDb().prepare('SELECT id, tenant_id, memory_approved, allow_memory_wall FROM events WHERE slug = ? AND is_published = 1').get(clean(req.params.slug, 80)) as
+      | { id: string; tenant_id: string; memory_approved: number; allow_memory_wall: number }
+      | undefined;
+    if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
+    if (!event.allow_memory_wall) return fail(res, 403, 'Bu davetiyede anı duvarı kapalı.');
+    if (!featureOn(event.tenant_id, 'memoryWall')) return fail(res, 403, 'Anı duvarı bu pakette kapalı.');
+
+    const limit = mediaLimit(event.tenant_id);
+    if (limit !== null && mediaUsage(event.tenant_id) >= limit) return fail(res, 403, 'Anı duvarı kapasitesi doldu.');
+
+    const file = (req as Request & { file?: Express.Multer.File }).file;
+    const message = clean(req.body?.message, 600);
+    const guestName = clean(req.body?.guest_name, 80) || 'Misafir';
+
+    if (!file && !message) return fail(res, 400, 'Fotoğraf veya mesaj ekleyin.');
+
+    let type = 'text';
+    let url = '';
+    if (file) {
+      if (!ALLOWED_IMAGE.includes(file.mimetype) && !ALLOWED_VIDEO.includes(file.mimetype)) {
+        return fail(res, 400, 'Yalnızca JPG/PNG/WEBP/GIF görsel veya MP4/WEBM video yükleyebilirsiniz.');
+      }
+      type = ALLOWED_VIDEO.includes(file.mimetype) ? 'video' : 'image';
+      url = `/media/${file.filename}`;
+    }
+
+    const status = event.memory_approved ? 'pending' : 'approved';
+    getDb()
+      .prepare('INSERT INTO memories (id,tenant_id,event_id,guest_name,type,url,message,status,ip,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(uuid(), event.tenant_id, event.id, guestName, type, url, message, status, clientIp(req), nowIso());
+    res.json({ success: true, pending: status === 'pending' });
+  });
+
+  // ---------------- QR ----------------
+
+  app.get('/api/events/:id/qr', requireAuth, async (req, res) => {
+    const { session } = req as Authed;
+    const event = db.prepare('SELECT slug FROM events WHERE id = ? AND tenant_id = ?').get(req.params.id, session.tenantId) as
+      | { slug: string }
+      | undefined;
+    if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const target = `${origin}/d/${event.slug}?qr=wall`;
+    const png = await QRCode.toDataURL(target, { width: 512, margin: 1, color: { dark: '#2f2620', light: '#ffffff' } });
+    res.json({ target, dataUrl: png });
+  });
+
+  // ---------------- LICENSE / UPGRADE ----------------
+
+  app.get('/api/license', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    res.json({
+      ...licenseStatus(session.tenantId),
+      plan: tenantPlan(session.tenantId),
+      features: planOf(session.tenantId).features,
+      limits: limitsSummary(session.tenantId),
+    });
+  });
+
+  app.get('/api/license/requests', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    res.json(db.prepare('SELECT * FROM upgrade_requests WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 20').all(session.tenantId));
+  });
+
+  app.post('/api/license/request', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    if (!rateLimit(`upgrade:${session.tenantId}`, 5, 3600000)) return fail(res, 429, 'Çok fazla talep.');
+    const plan = String(req.body?.plan || '') as PlanId;
+    if (!PLANS[plan]) return fail(res, 400, 'Geçerli bir paket seçin.');
+    const note = clean(req.body?.note, 800);
+    const pending = db.prepare("SELECT id FROM upgrade_requests WHERE tenant_id = ? AND status='pending'").get(session.tenantId) as
+      | { id: string }
+      | undefined;
+    if (pending) {
+      db.prepare('UPDATE upgrade_requests SET requested_plan = ?, note = ?, created_at = ? WHERE id = ?').run(plan, note, nowIso(), pending.id);
+    } else {
+      db.prepare('INSERT INTO upgrade_requests (id,tenant_id,requested_plan,note,status,created_at) VALUES (?,?,?,?,?,?)')
+        .run(uuid(), session.tenantId, plan, note, 'pending', nowIso());
+    }
+    res.json({ success: true });
+  });
+
+  app.delete('/api/license/request', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    db.prepare("DELETE FROM upgrade_requests WHERE tenant_id = ? AND status='pending'").run(session.tenantId);
+    res.json({ success: true });
+  });
+
+  app.put('/api/tenant', requireAuth, (req, res) => {
+    const { session } = req as Authed;
+    const b = req.body || {};
+    db.prepare('UPDATE tenants SET name = COALESCE(?, name), phone = COALESCE(?, phone) WHERE id = ?')
+      .run(b.name !== undefined ? clean(b.name, 120) : null, b.phone !== undefined ? clean(b.phone, 40) : null, session.tenantId);
+    res.json({ success: true });
+  });
+
+  // ---------------- SUPER ADMIN ----------------
+
+  app.get('/api/super/stats', requireSuper, (_req, res) => {
+    const counts = (sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { c: number }).c;
+    res.json({
+      tenants: counts("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform'"),
+      users: counts("SELECT COUNT(*) AS c FROM users WHERE role != 'super_admin'"),
+      events: counts('SELECT COUNT(*) AS c FROM events'),
+      rsvp: counts('SELECT COUNT(*) AS c FROM guests'),
+      media: counts('SELECT COUNT(*) AS c FROM memories'),
+      pendingRequests: counts("SELECT COUNT(*) AS c FROM upgrade_requests WHERE status='pending'"),
+      orders: counts("SELECT COUNT(*) AS c FROM orders WHERE status='new'"),
+    });
+  });
+
+  app.get('/api/super/tenants', requireSuper, (_req, res) => {
+    res.json(
+      db
+        .prepare(
+          `SELECT t.id, t.name, t.kind, t.owner_email, t.extra_rsvp, t.white_label, t.created_at,
+                  (SELECT u.username FROM users u WHERE u.tenant_id = t.id ORDER BY u.created_at LIMIT 1) AS owner_username,
+                  (SELECT COUNT(*) FROM events e WHERE e.tenant_id = t.id) AS event_count,
+                  (SELECT COUNT(*) FROM guests g WHERE g.tenant_id = t.id) AS rsvp_count,
+                  (SELECT l.plan FROM licenses l WHERE l.tenant_id = t.id AND l.status='active' ORDER BY l.end_date DESC LIMIT 1) AS plan,
+                  (SELECT l.end_date FROM licenses l WHERE l.tenant_id = t.id AND l.status='active' ORDER BY l.end_date DESC LIMIT 1) AS end_date
+           FROM tenants t WHERE t.id != 'platform' ORDER BY t.created_at DESC`,
+        )
+        .all(),
+    );
+  });
+
+  app.post('/api/super/tenants/:id/license', requireSuper, (req, res) => {
+    const tenantId = req.params.id;
+    const plan = String(req.body?.plan || '') as PlanId;
+    const mode = req.body?.mode === 'extend' ? 'extend' : 'supersede';
+    if (!PLANS[plan]) return fail(res, 400, 'Geçersiz paket.');
+    if (!db.prepare('SELECT 1 FROM tenants WHERE id = ?').get(tenantId)) return fail(res, 404, 'Kiracı bulunamadı.');
+
+    const now = new Date();
+    const active = db.prepare("SELECT * FROM licenses WHERE tenant_id = ? AND status='active' ORDER BY end_date DESC LIMIT 1").get(tenantId) as
+      | { end_date: string }
+      | undefined;
+
+    db.transaction(() => {
+      let start = now;
+      if (mode === 'extend' && active) {
+        const currentEnd = new Date(active.end_date);
+        start = currentEnd > now ? currentEnd : now;
+      }
+      db.prepare("UPDATE licenses SET status='superseded' WHERE tenant_id = ? AND status='active'").run(tenantId);
+      const end = new Date(start.getTime() + PLANS[plan].days * 86400000);
+      db.prepare('INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)')
+        .run(uuid(), tenantId, plan, 'active', start.toISOString(), end.toISOString(), nowIso());
+      // Upgrading should feel immediate: turn on modules that the new plan includes.
+      if (PLANS[plan].features.memoryWall) {
+        db.prepare('UPDATE events SET allow_memory_wall = 1 WHERE tenant_id = ?').run(tenantId);
+      }
+    })();
+    audit(tenantId, 'super_admin', 'license.grant', `${plan}/${mode}`, clientIp(req));
+    res.json({ success: true });
+  });
+
+  app.put('/api/super/tenants/:id/extra-rsvp', requireSuper, (req, res) => {
+    const extra = Math.max(0, Math.min(100000, Math.floor(Number(req.body?.extra) || 0)));
+    db.prepare('UPDATE tenants SET extra_rsvp = ? WHERE id = ?').run(extra, req.params.id);
+    res.json({ success: true, extra });
+  });
+
+  app.put('/api/super/tenants/:id/white-label', requireSuper, (req, res) => {
+    db.prepare('UPDATE tenants SET white_label = ? WHERE id = ?').run(req.body?.enabled ? 1 : 0, req.params.id);
+    res.json({ success: true });
+  });
+
+  app.put('/api/super/tenants/:id/status', requireSuper, (req, res) => {
+    db.prepare('UPDATE users SET is_active = ? WHERE tenant_id = ?').run(req.body?.isActive ? 1 : 0, req.params.id);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/super/tenants/:id', requireSuper, (req, res) => {
+    const id = req.params.id;
+    if (id === 'platform') return fail(res, 400, 'Platform kiracısı silinemez.');
+    const userIds = db.prepare('SELECT id FROM users WHERE tenant_id = ?').all(id) as { id: string }[];
+    db.transaction(() => {
+      for (const u of userIds) db.prepare('DELETE FROM otp_codes WHERE user_id = ?').run(u.id);
+      for (const table of ['memories', 'guests', 'tables_plan', 'events', 'licenses', 'upgrade_requests', 'audit_logs', 'users']) {
+        db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).run(id);
+      }
+      db.prepare('DELETE FROM tenants WHERE id = ?').run(id);
+    })();
+    res.json({ success: true });
+  });
+
+  app.get('/api/super/requests', requireSuper, (_req, res) => {
+    res.json(
+      db
+        .prepare(
+          `SELECT r.*, t.name AS tenant_name, t.owner_email,
+                  (SELECT u.username FROM users u WHERE u.tenant_id = t.id ORDER BY u.created_at LIMIT 1) AS owner_username,
+                  (SELECT l.plan FROM licenses l WHERE l.tenant_id = t.id AND l.status='active' ORDER BY l.end_date DESC LIMIT 1) AS current_plan
+           FROM upgrade_requests r JOIN tenants t ON t.id = r.tenant_id
+           ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'contacted' THEN 1 ELSE 2 END, r.created_at DESC LIMIT 200`,
+        )
+        .all(),
+    );
+  });
+
+  app.put('/api/super/requests/:id', requireSuper, (req, res) => {
+    const status = String(req.body?.status || '');
+    if (!['pending', 'contacted', 'closed'].includes(status)) return fail(res, 400, 'Geçersiz durum.');
+    db.prepare('UPDATE upgrade_requests SET status = ?, admin_note = ?, handled_at = ? WHERE id = ?')
+      .run(status, clean(req.body?.admin_note, 800), status === 'pending' ? null : nowIso(), req.params.id);
+    res.json({ success: true });
+  });
+
+  app.get('/api/super/orders', requireSuper, (_req, res) => {
+    res.json(db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 200').all());
+  });
+
+  app.put('/api/super/orders/:id', requireSuper, (req, res) => {
+    const status = ['new', 'contacted', 'closed'].includes(req.body?.status) ? req.body.status : null;
+    if (!status) return fail(res, 400, 'Geçersiz durum.');
+    db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, req.params.id);
+    res.json({ success: true });
+  });
+
+  app.get('/api/super/site-settings', requireSuper, (_req, res) => res.json(getSiteSettings()));
+
+  app.put('/api/super/site-settings', requireSuper, (req, res) => {
+    const allowed = [
+      'brand_name', 'whatsapp_number', 'support_email', 'about_text', 'contact_text',
+      'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'smtp_secure', 'plan_prices',
+      'kvkk_text', 'cookie_policy_text', 'privacy_policy_text', 'terms_text',
+    ];
+    for (const key of allowed) if (typeof req.body?.[key] === 'string') setSiteSetting(key, req.body[key]);
+    res.json({ success: true });
+  });
+}
+
+export interface ThemeMeta {
+  id: string;
+  name: string;
+  tagline: string;
+  mood: string;
+  /** Preview colours so the landing gallery renders without extra assets. */
+  colors: [string, string, string];
+  premium: boolean;
+}
+
+export const THEME_META: ThemeMeta[] = [
+  { id: 'klasik', name: 'Klasik', tagline: 'Zamansız zarafet', mood: 'Fildişi & altın', colors: ['#f7f1e6', '#c2a173', '#2f2620'], premium: false },
+  { id: 'bohem', name: 'Bohem', tagline: 'Kır havası', mood: 'Kum & terracotta', colors: ['#f4ece2', '#c07a5b', '#3d3129'], premium: false },
+  { id: 'minimal', name: 'Minimal', tagline: 'Sade ve net', mood: 'Beyaz & grafit', colors: ['#ffffff', '#111827', '#6b7280'], premium: true },
+  { id: 'altin-varak', name: 'Altın Varak', tagline: 'Gösterişli dokunuş', mood: 'Gece & altın', colors: ['#14110f', '#d4af37', '#f5e6c8'], premium: true },
+  { id: 'cicekli', name: 'Çiçekli', tagline: 'Romantik bahçe', mood: 'Pudra & gül', colors: ['#fdf2f4', '#d98a9b', '#4a2f36'], premium: true },
+  { id: 'modern', name: 'Modern', tagline: 'Çağdaş çizgiler', mood: 'Lacivert & kireç', colors: ['#0f172a', '#e2e8f0', '#94a3b8'], premium: true },
+  { id: 'romantik', name: 'Romantik', tagline: 'Yumuşak ışık', mood: 'Şeftali & krem', colors: ['#fff7f1', '#e8a87c', '#4b372c'], premium: true },
+  { id: 'zeytin', name: 'Zeytin', tagline: 'Ege esintisi', mood: 'Zeytin & taş', colors: ['#f3f2ea', '#6b7f4b', '#33392b'], premium: true },
+  { id: 'gece-mavisi', name: 'Gece Mavisi', tagline: 'Derin ve sakin', mood: 'Gece & yıldız', colors: ['#0b1b2b', '#7fb3d5', '#e6f0f6'], premium: true },
+  { id: 'kina', name: 'Kına', tagline: 'Geleneksel sıcaklık', mood: 'Bordo & bakır', colors: ['#2b0f14', '#c0392b', '#e8c39e'], premium: true },
+];

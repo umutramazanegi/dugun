@@ -1,92 +1,90 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", "Montserrat", sans-serif;
-  --font-serif: "Cormorant Garamond", "Playfair Display", serif;
-  --font-cormorant: "Cormorant Garamond", serif;
-  --font-montserrat: "Montserrat", sans-serif;
-  
-  --color-brand-ivory: #FAF8F5;
-  --color-brand-ivory-dark: #F0EBE1;
-  --color-brand-gold: #C5A059;
-  --color-brand-gold-light: #D4AF37;
-  --color-brand-slate: #2C302E;
-  --color-brand-slate-light: #4A504C;
-  --color-brand-sage: #8A9A86;
-  --color-brand-rose: #D8A49B;
+  --font-serif: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-display: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ivory: #fbf8f3;
+  --color-cream: #f6efe6;
+  --color-sand: #ece1d2;
+  --color-gold: #c2a173;
+  --color-gold-soft: #ddc9a8;
+  --color-ink: #221c17;
+  --color-ink-soft: #4a3f36;
+  --color-muted: #8a7a6b;
+  --color-rose: #c4736f;
+  --color-sage: #6b7f4b;
 }
 
-@layer base {
-  body {
-    @apply font-sans antialiased selection:bg-brand-gold/30 selection:text-brand-slate;
-  }
-  
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-serif;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
-/* Sky & Cloud Float Keyframe Animations */
-@keyframes floatSlow {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px);
-  }
-  50% {
-    transform: translateY(-12px) translateX(8px);
-  }
+body {
+  margin: 0;
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-@keyframes cloudDrift {
-  0% {
-    transform: translateX(-10%);
-  }
-  50% {
-    transform: translateX(10%);
-  }
-  100% {
-    transform: translateX(-10%);
-  }
+::selection {
+  background: #e8d9c3;
+  color: #221c17;
 }
 
-@keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.05);
-  }
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
 }
 
-.animate-float-slow {
-  animation: floatSlow 8s ease-in-out infinite;
+.font-display {
+  font-family: var(--font-display);
 }
 
-.animate-cloud-drift {
-  animation: cloudDrift 28s ease-in-out infinite;
+.fade-in {
+  animation: fadeIn 0.4s ease both;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 
-.animate-pulse-glow {
-  animation: pulseGlow 4s ease-in-out infinite;
+.paper {
+  background-image: radial-gradient(circle at 1px 1px, rgba(194, 161, 115, 0.16) 1px, transparent 0);
+  background-size: 20px 20px;
 }
 
-/* Custom scrollbar for masonry/wall */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Thin ornamental divider used in invitations and section headers. */
+.ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: var(--color-gold);
 }
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
-}
-::-webkit-scrollbar-thumb {
-  @apply bg-brand-gold/30 rounded-full;
-}
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-brand-gold/50;
+.ornament::before,
+.ornament::after {
+  content: "";
+  height: 1px;
+  width: 2.5rem;
+  background: currentColor;
+  opacity: 0.5;
 }
 
-@keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
+/* Envelope opening animation for the public invitation. */
+@keyframes lift {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+.lift {
+  animation: lift 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+.breathe {
+  animation: breathe 6s ease-in-out infinite;
 }

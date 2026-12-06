@@ -1,0 +1,298 @@
+import Database from 'better-sqlite3';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+
+export type DB = Database.Database;
+
+const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
+export const DB_FILE = path.join(DATA_DIR, 'dugun.db');
+export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
+
+let db: DB | null = null;
+
+export function getDb(): DB {
+  if (db) return db;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  db = new Database(DB_FILE);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  return db;
+}
+
+export const nowIso = () => new Date().toISOString();
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS tenants (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'couple',
+  owner_email TEXT,
+  phone TEXT,
+  extra_rsvp INTEGER NOT NULL DEFAULT 0,
+  white_label INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  username TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  email TEXT,
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  role TEXT NOT NULL DEFAULT 'owner',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS licenses (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_licenses_tenant ON licenses(tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  type TEXT NOT NULL DEFAULT 'dugun',
+  title TEXT,
+  bride_name TEXT,
+  groom_name TEXT,
+  bride_parents TEXT,
+  groom_parents TEXT,
+  event_at TEXT,
+  venue_name TEXT,
+  venue_address TEXT,
+  map_url TEXT,
+  kina_at TEXT,
+  kina_venue TEXT,
+  theme TEXT NOT NULL DEFAULT 'klasik',
+  palette TEXT,
+  font_pair TEXT,
+  hero_photo TEXT,
+  gallery_images TEXT,
+  audio_url TEXT,
+  story TEXT,
+  timeline TEXT,
+  invitation_text TEXT,
+  show_countdown INTEGER NOT NULL DEFAULT 1,
+  show_gift INTEGER NOT NULL DEFAULT 0,
+  iban TEXT,
+  iban_holder TEXT,
+  allow_memory_wall INTEGER NOT NULL DEFAULT 1,
+  memory_approved INTEGER NOT NULL DEFAULT 0,
+  is_published INTEGER NOT NULL DEFAULT 1,
+  is_archived INTEGER NOT NULL DEFAULT 0,
+  view_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_tenant ON events(tenant_id);
+
+CREATE TABLE IF NOT EXISTS guests (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  adults INTEGER NOT NULL DEFAULT 0,
+  children INTEGER NOT NULL DEFAULT 0,
+  table_no TEXT,
+  note TEXT,
+  token TEXT,
+  invited_via TEXT,
+  created_at TEXT NOT NULL,
+  responded_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_guests_event ON guests(event_id);
+CREATE INDEX IF NOT EXISTS idx_guests_tenant ON guests(tenant_id);
+
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  guest_name TEXT,
+  type TEXT NOT NULL DEFAULT 'image',
+  url TEXT NOT NULL,
+  message TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memories_event ON memories(event_id);
+
+CREATE TABLE IF NOT EXISTS tables_plan (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  capacity INTEGER NOT NULL DEFAULT 10,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tables_event ON tables_plan(event_id);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  customer_name TEXT,
+  phone TEXT,
+  package_id TEXT,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'new',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS upgrade_requests (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  requested_plan TEXT NOT NULL,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_note TEXT,
+  created_at TEXT NOT NULL,
+  handled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  actor TEXT,
+  action TEXT NOT NULL,
+  detail TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  email TEXT,
+  message TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+`;
+
+const DEFAULT_SETTINGS: Record<string, string> = {
+  brand_name: 'Polimersoft',
+  whatsapp_number: '',
+  support_email: 'info@polimersoft.com',
+  about_text:
+    'Polimersoft, çiftlerin ve organizasyon ekiplerinin dijital davetiye sürecini tek panelden yönettiği bir platform geliştirir.',
+  contact_text: 'Bize info@polimersoft.com adresinden ulaşabilirsiniz.',
+  smtp_host: '',
+  smtp_port: '587',
+  smtp_user: '',
+  smtp_pass: '',
+  smtp_from: 'Polimersoft <info@polimersoft.com>',
+  smtp_secure: 'false',
+  plan_prices: '{}',
+  kvkk_text: '',
+  cookie_policy_text: '',
+  privacy_policy_text: '',
+  terms_text: '',
+};
+
+export function getSiteSetting(key: string, fallback = ''): string {
+  const row = getDb().prepare('SELECT value FROM site_settings WHERE key = ?').get(key) as
+    | { value: string }
+    | undefined;
+  return row?.value ?? fallback;
+}
+
+export function setSiteSetting(key: string, value: string): void {
+  getDb()
+    .prepare('INSERT INTO site_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, value);
+}
+
+export function getSiteSettings(): Record<string, string> {
+  const rows = getDb().prepare('SELECT key, value FROM site_settings').all() as { key: string; value: string }[];
+  const out = { ...DEFAULT_SETTINGS };
+  for (const r of rows) out[r.key] = r.value ?? '';
+  return out;
+}
+
+function migrate(database: DB): void {
+  const ensure = (table: string, column: string, ddl: string) => {
+    const cols = database.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) {
+      database.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+      console.log(`[DB] migrated ${table}.${column}`);
+    }
+  };
+  ensure('tenants', 'extra_rsvp', 'extra_rsvp INTEGER NOT NULL DEFAULT 0');
+  ensure('tenants', 'white_label', 'white_label INTEGER NOT NULL DEFAULT 0');
+  ensure('tenants', 'kind', "kind TEXT NOT NULL DEFAULT 'couple'");
+  ensure('tenants', 'phone', 'phone TEXT');
+  ensure('events', 'view_count', 'view_count INTEGER NOT NULL DEFAULT 0');
+  ensure('events', 'memory_approved', 'memory_approved INTEGER NOT NULL DEFAULT 0');
+  ensure('events', 'type', "type TEXT NOT NULL DEFAULT 'dugun'");
+  ensure('events', 'is_archived', 'is_archived INTEGER NOT NULL DEFAULT 0');
+}
+
+function seed(database: DB): void {
+  const insertSetting = database.prepare('INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO NOTHING');
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
+
+  const existing = database.prepare("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1").get() as
+    | { id: string }
+    | undefined;
+  if (existing) return;
+
+  const superUser = process.env.SUPER_ADMIN_USER || 'admin';
+  const superPass = process.env.SUPER_ADMIN_PASSWORD || 'Admin.2587';
+
+  database.prepare('INSERT OR IGNORE INTO tenants (id,name,kind,owner_email,created_at) VALUES (?,?,?,?,?)')
+    .run('platform', 'Polimersoft', 'agency', DEFAULT_SETTINGS.support_email, nowIso());
+  database.prepare(
+    'INSERT INTO users (id,tenant_id,username,password,email,email_verified,role,is_active,created_at) VALUES (?,?,?,?,?,1,?,1,?)',
+  ).run('super-admin', 'platform', superUser, bcrypt.hashSync(superPass, 10), DEFAULT_SETTINGS.support_email, 'super_admin', nowIso());
+  const end = new Date();
+  end.setFullYear(end.getFullYear() + 10);
+  database.prepare(
+    'INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)',
+  ).run(crypto.randomUUID(), 'platform', 'yearly', 'active', nowIso(), end.toISOString(), nowIso());
+
+  console.log(`[DB] Super admin ready: ${superUser} / ${superPass}`);
+}
+
+export function initDb(): void {
+  const database = getDb();
+  database.exec(SCHEMA);
+  migrate(database);
+  seed(database);
+  console.log(`[DB] SQLite ready at ${DB_FILE}`);
+  console.log(`[DB] Uploads at ${UPLOAD_DIR}`);
+}
+
+export function audit(tenantId: string | null, actor: string, action: string, detail: string, ip: string): void {
+  getDb()
+    .prepare('INSERT INTO audit_logs (id,tenant_id,actor,action,detail,ip,created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(crypto.randomUUID(), tenantId, actor, action, detail.slice(0, 500), ip, nowIso());
+}

@@ -1,38 +1,66 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { Layout } from "./components/layout/Layout";
-import { Home } from "./pages/Home";
-import { Templates } from "./pages/Templates";
-import { Invitation } from "./pages/Invitation";
-import { MemoryWall } from "./pages/MemoryWall";
-import { Order } from "./pages/Order";
-import { Admin } from "./pages/Admin";
-import { Albums } from "./pages/Albums";
-import { CartProvider } from "./context/CartContext";
-import { Cart } from "./pages/Cart";
+import React from 'react';
+import { usePath, navigate, parsePath } from './lib/router';
+import { Landing } from './pages/Landing';
+import { Login } from './pages/Login';
+import { Legal, type LegalKind } from './pages/Legal';
+import { Dashboard } from './pages/Dashboard';
+import { SuperAdmin } from './pages/SuperAdmin';
+import { Invitation } from './pages/Invitation';
+import { MemoryWall } from './pages/MemoryWall';
+import { CookieBanner } from './components/CookieBanner';
+import { Button } from './components/ui';
 
 export default function App() {
+  const raw = usePath();
+  const { parts, query } = parsePath(raw);
+
+  // Public invitation: /d/:slug (also accepts /davetiye/:slug for old links)
+  if ((parts[0] === 'd' || parts[0] === 'davetiye') && parts[1]) {
+    return (
+      <Invitation
+        slug={parts[1]}
+        guestName={decodeGuest(query.get('misafir'))}
+        openWall={query.get('qr') === 'wall'}
+      />
+    );
+  }
+
+  if (parts[0] === 'ani-duvari' && parts[1]) {
+    return <MemoryWall slug={parts[1]} guestName={decodeGuest(query.get('misafir'))} />;
+  }
+
+  const legal: Record<string, LegalKind> = {
+    kvkk: 'kvkk',
+    'cerez-politikasi': 'cerez-politikasi',
+    'gizlilik-politikasi': 'gizlilik-politikasi',
+    'kullanim-kosullari': 'kullanim-kosullari',
+  };
+
+  let page: React.ReactNode;
+  if (parts.length === 0) page = <Landing />;
+  else if (parts[0] === 'login') page = <Login />;
+  else if (parts[0] === 'panel') page = <Dashboard />;
+  else if (parts[0] === 'super-admin') page = <SuperAdmin />;
+  else if (legal[parts[0]]) page = <Legal kind={legal[parts[0]]} />;
+  else
+    page = (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-ivory px-6 text-center">
+        <p className="font-display text-4xl font-light text-ink">404</p>
+        <p className="mt-2 text-sm text-ink-soft">Aradığınız sayfa bulunamadı.</p>
+        <Button className="mt-5" onClick={() => navigate('/')}>Ana sayfa</Button>
+      </div>
+    );
+
   return (
-    <CartProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Home />} />
-            <Route path="sablonlar" element={<Templates />} />
-            <Route path="siparis" element={<Order />} />
-            <Route path="sepetim" element={<Cart />} />
-            <Route path="yonetim" element={<Admin />} />
-            <Route path="album-giris" element={<Albums />} />
-            <Route path="davetiye/:slug" element={<Invitation />} />
-            <Route path="davet/:slug" element={<Invitation />} />
-            <Route path="ani-duvari/:slug" element={<MemoryWall />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </CartProvider>
+    <>
+      {page}
+      <CookieBanner />
+    </>
   );
+}
+
+/** Turns "Ahmet-Bey" into "Ahmet Bey" without trusting any markup. */
+function decodeGuest(value: string | null): string {
+  if (!value) return '';
+  return decodeURIComponent(value).replace(/[-_+]+/g, ' ').replace(/[<>"'`]/g, '').slice(0, 80).trim();
 }

@@ -1,0 +1,43 @@
+import nodemailer from 'nodemailer';
+import { getSiteSettings } from './db';
+
+export interface MailResult {
+  success: boolean;
+  detail: string;
+}
+
+function transport() {
+  const s = getSiteSettings();
+  if (!s.smtp_host || !s.smtp_user) return null;
+  return nodemailer.createTransport({
+    host: s.smtp_host,
+    port: Number(s.smtp_port || 587),
+    secure: s.smtp_secure === 'true',
+    auth: { user: s.smtp_user, pass: s.smtp_pass },
+    connectionTimeout: 20000,
+  });
+}
+
+export async function sendMail(to: string, subject: string, text: string, html?: string): Promise<MailResult> {
+  const tx = transport();
+  if (!tx) return { success: false, detail: 'SMTP yapılandırılmadı' };
+  const s = getSiteSettings();
+  try {
+    await tx.sendMail({ from: s.smtp_from || s.smtp_user, to, subject, text, html });
+    return { success: true, detail: 'gönderildi' };
+  } catch (error) {
+    return { success: false, detail: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Shared e-mail shell so every message carries the same quiet branding. */
+export function mailShell(title: string, body: string): string {
+  return `<div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#2f2620">
+  <p style="font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#a08d78;margin:0 0 24px">Polimersoft</p>
+  <h1 style="font-size:22px;margin:0 0 16px;font-weight:600">${title}</h1>
+  <div style="font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.65;color:#4a3f36">${body}</div>
+  <p style="margin-top:32px;padding-top:16px;border-top:1px solid #eee3d6;font-family:system-ui,sans-serif;font-size:12px;color:#a89a8b">
+    Bu e-posta Polimersoft dijital davetiye platformu tarafından gönderildi.
+  </p>
+</div>`;
+}
