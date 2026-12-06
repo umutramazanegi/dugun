@@ -10,9 +10,9 @@ coverage/
 !.env.example
 
 # SQLite database, WAL files and visitor uploads must never be committed
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
-uploads/
+/uploads/
