@@ -78,7 +78,8 @@ export function Invitation({ slug, guestName, openWall }: Props) {
   const [opened, setOpened] = useState(false);
   const [rsvpSent, setRsvpSent] = useState(false);
   const [form, setForm] = useState({ name: guestName, status: 'yes', adults: 2, children: 0, note: '', phone: '' });
-  const [captcha, setCaptcha] = useState({ id: '', answer: '' });
+  const [captcha, setCaptcha] = useState({ id: '', answer: '', token: '' });
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
@@ -188,10 +189,11 @@ export function Invitation({ slug, guestName, openWall }: Props) {
     ev.preventDefault();
     setBusy(true);
     try {
-      await api.post(`/public/rsvp/${slug}`, { ...form, captchaId: captcha.id, captcha: captcha.answer });
+      await api.post(`/public/rsvp/${slug}`, { ...form, captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token });
       setRsvpSent(true);
     } catch (err) {
       alert((err as Error).message);
+      setCaptchaReset((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -439,7 +441,7 @@ export function Invitation({ slug, guestName, openWall }: Props) {
                 <Label>{t('inv.note')}</Label>
                 <Textarea rows={2} value={form.note} onChange={(ev) => setForm({ ...form, note: ev.target.value })} placeholder="Alerji, ulaşım, özel istek…" />
               </div>
-              <Captcha onChange={(id, answer) => setCaptcha({ id, answer })} />
+              <Captcha onChange={(v) => setCaptcha(v)} resetSignal={captchaReset} />
               <Button type="submit" full disabled={busy} style={{ background: theme.colors.accent }}>
                 {busy ? '…' : t('inv.send')}
               </Button>

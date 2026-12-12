@@ -10,11 +10,14 @@ import {
   clearSessionCookie,
   clientIp,
   createCaptcha,
+  checkCaptcha,
   csvCell,
   rateLimit,
   readSession,
   setSessionCookie,
   slugify,
+  turnstileConfigured,
+  turnstileSiteKey,
   verifyCaptcha,
   type SessionPayload,
 } from './security';
@@ -188,7 +191,7 @@ export function registerRoutes(app: Express): void {
     res.json(payload);
   });
 
-  app.post('/api/public/rsvp/:slug', (req, res) => {
+  app.post('/api/public/rsvp/:slug', async (req, res) => {
     if (!rateLimit(`rsvp:${clientIp(req)}`, 12, 10 * 60 * 1000)) {
       return fail(res, 429, 'Çok fazla deneme. Lütfen birkaç dakika sonra tekrar deneyin.');
     }
@@ -197,8 +200,7 @@ export function registerRoutes(app: Express): void {
       | undefined;
     if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
 
-    const { captchaId, captcha } = req.body || {};
-    if (!verifyCaptcha(captchaId, captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
 
     const name = clean(req.body?.name, 120);
     const status = ['yes', 'no', 'maybe'].includes(req.body?.status) ? req.body.status : 'yes';
@@ -234,9 +236,9 @@ export function registerRoutes(app: Express): void {
     );
   });
 
-  app.post('/api/public/contact', (req, res) => {
+  app.post('/api/public/contact', async (req, res) => {
     if (!rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
-    if (!verifyCaptcha(req.body?.captchaId, req.body?.captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
     getDb()
       .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at) VALUES (?,?,?,?,?,?)')
       .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso());
@@ -258,10 +260,17 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/auth/captcha', (_req, res) => res.json(createCaptcha()));
 
-  app.post('/api/auth/register', (req, res) => {
+  app.get('/api/captcha-config', (_req, res) =>
+    res.json({
+      enabled: turnstileConfigured(),
+      provider: turnstileConfigured() ? 'turnstile' : 'svg',
+      siteKey: turnstileConfigured() ? turnstileSiteKey() : null,
+    }),
+  );
+
+  app.post('/api/auth/register', async (req, res) => {
     if (!rateLimit(`register:${clientIp(req)}`, 8, 15 * 60 * 1000)) return fail(res, 429, 'Çok fazla kayıt denemesi.');
-    const { captchaId, captcha } = req.body || {};
-    if (!verifyCaptcha(captchaId, captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
 
     const username = clean(req.body?.username, 60).toLowerCase();
     const email = clean(req.body?.email, 160).toLowerCase();
@@ -339,9 +348,9 @@ export function registerRoutes(app: Express): void {
     res.json({ success: true, devCode: otp.devCode });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     if (!rateLimit(`login:${clientIp(req)}`, 12, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla giriş denemesi.');
-    if (!verifyCaptcha(req.body?.captchaId, req.body?.captcha)) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
 
     const user = db.prepare('SELECT * FROM users WHERE username = ?').get(clean(req.body?.username, 60).toLowerCase()) as
       | { id: string; tenant_id: string; password: string; role: SessionPayload['role']; is_active: number; email_verified: number }

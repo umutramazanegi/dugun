@@ -14,7 +14,8 @@ export function Login() {
   const [form, setForm] = useState({ username: '', email: '', password: '', name: '' });
   const [kind, setKind] = useState<'couple' | 'agency'>('couple');
   const [code, setCode] = useState('');
-  const [captcha, setCaptcha] = useState({ id: '', answer: '' });
+  const [captcha, setCaptcha] = useState({ id: '', answer: '', token: '' });
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,12 +27,12 @@ export function Login() {
     setError(''); setInfo(''); setBusy(true);
     try {
       if (mode === 'login') {
-        const res = await api.post<{ role: string }>('/auth/login', { ...form, captchaId: captcha.id, captcha: captcha.answer });
+        const res = await api.post<{ role: string }>('/auth/login', { ...form, captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token });
         navigate(res.role === 'super_admin' ? '/super-admin' : '/panel');
       } else {
         const res = await api.post<{ verified?: boolean; pending?: boolean; devCode?: string }>('/auth/register', {
           username: form.username, email: form.email, password: form.password, name: form.name, kind,
-          captchaId: captcha.id, captcha: captcha.answer,
+          captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token,
         });
         if (res.verified) { navigate('/panel'); return; }
         setStep('otp');
@@ -43,6 +44,7 @@ export function Login() {
         setStep('otp');
         setInfo('E-posta doğrulaması gerekiyor. Kodu girin veya tekrar gönderin.');
       } else setError(e2.message);
+      setCaptchaReset((n) => n + 1);
     } finally { setBusy(false); }
   };
 
@@ -169,7 +171,7 @@ export function Login() {
                     <Label>{t('login.password')}</Label>
                     <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={mode === 'register' ? 8 : undefined} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="••••••••" />
                   </div>
-                  <Captcha onChange={(id, answer) => setCaptcha({ id, answer })} />
+                  <Captcha onChange={(v) => setCaptcha(v)} resetSignal={captchaReset} />
 
                   {error && <p className="rounded-lg bg-[#fbeceb] px-3 py-2 text-xs font-medium text-rose">{error}</p>}
                   {info && <p className="rounded-lg bg-cream px-3 py-2 text-xs font-medium text-ink-soft">{info}</p>}
