@@ -242,6 +242,11 @@ export function registerRoutes(app: Express): void {
     getDb()
       .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at) VALUES (?,?,?,?,?,?)')
       .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso());
+    void sendMail(
+      'info@polimersoft.com',
+      'Iletisim Formu — ' + clean(req.body?.name, 120),
+      'Ad: ' + clean(req.body?.name, 120) + '\nE-posta: ' + clean(req.body?.email, 160) + '\n\n' + clean(req.body?.message, 3000)
+    ).catch(() => {});
     res.json({ success: true });
   });
 

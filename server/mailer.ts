@@ -8,14 +8,25 @@ export interface MailResult {
 
 function transport() {
   const s = getSiteSettings();
-  if (!s.smtp_host || !s.smtp_user) return null;
-  return nodemailer.createTransport({
-    host: s.smtp_host,
-    port: Number(s.smtp_port || 587),
-    secure: s.smtp_secure === 'true',
-    auth: { user: s.smtp_user, pass: s.smtp_pass },
-    connectionTimeout: 20000,
-  });
+  if (s.smtp_host && s.smtp_user) {
+    return nodemailer.createTransport({
+      host: s.smtp_host,
+      port: Number(s.smtp_port || 587),
+      secure: s.smtp_secure === 'true',
+      auth: { user: s.smtp_user, pass: s.smtp_pass },
+      connectionTimeout: 20000,
+    });
+  }
+  if (process.env.SMTP_HOST && process.env.SMTP_USER) {
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_PORT === '465',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 20000,
+    });
+  }
+  return null;
 }
 
 export async function sendMail(to: string, subject: string, text: string, html?: string): Promise<MailResult> {
@@ -23,7 +34,7 @@ export async function sendMail(to: string, subject: string, text: string, html?:
   if (!tx) return { success: false, detail: 'SMTP yapılandırılmadı' };
   const s = getSiteSettings();
   try {
-    await tx.sendMail({ from: s.smtp_from || s.smtp_user, to, subject, text, html });
+    await tx.sendMail({ from: s.smtp_from || process.env.SMTP_FROM || s.smtp_user || process.env.SMTP_USER, to, subject, text, html });
     return { success: true, detail: 'gönderildi' };
   } catch (error) {
     return { success: false, detail: error instanceof Error ? error.message : String(error) };
