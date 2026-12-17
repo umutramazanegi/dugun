@@ -16,6 +16,8 @@ export function Login() {
   const [code, setCode] = useState('');
   const [captcha, setCaptcha] = useState({ id: '', answer: '', token: '' });
   const [captchaReset, setCaptchaReset] = useState(0);
+  const [kvkk, setKvkk] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,8 +32,12 @@ export function Login() {
         const res = await api.post<{ role: string }>('/auth/login', { ...form, captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token });
         navigate(res.role === 'super_admin' ? '/super-admin' : '/panel');
       } else {
+        if (!kvkk) {
+          setError("KVKK Aydınlatma Metni'ni okuyup onaylamanız gerekir.");
+          return;
+        }
         const res = await api.post<{ verified?: boolean; pending?: boolean; devCode?: string }>('/auth/register', {
-          username: form.username, email: form.email, password: form.password, name: form.name, kind,
+          username: form.username, email: form.email, password: form.password, name: form.name, kind, kvkk, marketing,
           captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token,
         });
         if (res.verified) { navigate('/panel'); return; }
@@ -176,6 +182,20 @@ export function Login() {
                   {error && <p className="rounded-lg bg-[#fbeceb] px-3 py-2 text-xs font-medium text-rose">{error}</p>}
                   {info && <p className="rounded-lg bg-cream px-3 py-2 text-xs font-medium text-ink-soft">{info}</p>}
 
+                  {mode === 'register' && (
+                    <>
+                      <label className="flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
+                        <input type="checkbox" checked={kvkk} onChange={(e) => setKvkk(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-sand accent-[#c2a173]" />
+                        <span>
+                          <a href="/kvkk" target="_blank" rel="noreferrer" className="font-medium text-ink underline underline-offset-2">KVKK Aydınlatma Metni</a>&apos;ni okudum; kişisel verilerimin hesabımın oluşturulması ve hizmetin sunulması amacıyla işlenmesine onay veriyorum.
+                        </span>
+                      </label>
+                      <label className="flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
+                        <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-sand accent-[#c2a173]" />
+                        <span>Ürün, kampanya ve duyurular hakkında e-posta veya SMS ile bilgilendirilmek istiyorum. Bu izni dilediğim zaman geri alabileceğimi biliyorum.</span>
+                      </label>
+                    </>
+                  )}
                   <Button type="submit" full size="lg" disabled={busy}>
                     {busy ? t('common.loading') : mode === 'login' ? t('login.btn') : t('login.register')}
                   </Button>

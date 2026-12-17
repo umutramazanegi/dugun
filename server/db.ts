@@ -254,6 +254,18 @@ function migrate(database: DB): void {
   ensure('events', 'memory_approved', 'memory_approved INTEGER NOT NULL DEFAULT 0');
   ensure('events', 'type', "type TEXT NOT NULL DEFAULT 'dugun'");
   ensure('events', 'is_archived', 'is_archived INTEGER NOT NULL DEFAULT 0');
+  ensure('users', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
+  ensure('users', 'consent_at', 'consent_at TEXT');
+  ensure('users', 'consent_source', 'consent_source TEXT');
+  ensure('users', 'consent_ip', 'consent_ip TEXT');
+  ensure('users', 'unsubscribe_token', 'unsubscribe_token TEXT');
+  ensure('users', 'unsubscribed_at', 'unsubscribed_at TEXT');
+  ensure('contact_messages', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
+  ensure('contact_messages', 'consent_at', 'consent_at TEXT');
+  ensure('contact_messages', 'consent_source', 'consent_source TEXT');
+  ensure('contact_messages', 'consent_ip', 'consent_ip TEXT');
+  ensure('contact_messages', 'unsubscribe_token', 'unsubscribe_token TEXT');
+  ensure('contact_messages', 'unsubscribed_at', 'unsubscribed_at TEXT');
 }
 
 function seed(database: DB): void {

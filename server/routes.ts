@@ -162,6 +162,26 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: nowIso() }));
 
+  app.get('/api/unsubscribe', (req, res) => {
+    const token = String(req.query.token || '');
+    let ok = false;
+    if (/^[a-f0-9]{32}$/.test(token)) {
+      const now = nowIso();
+      const u = db.prepare('UPDATE users SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
+      const c = db.prepare('UPDATE contact_messages SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
+      ok = u.changes > 0 || c.changes > 0;
+    }
+    const title = ok ? 'İzniniz kaldırıldı' : 'Bağlantı geçersiz';
+    const message = ok
+      ? 'Pazarlama amaçlı e-posta ve SMS gönderimlerinden çıkarıldınız. Teşekkür ederiz.'
+      : 'Bu çıkış bağlantısı geçersiz veya daha önce kullanılmış.';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(ok ? 200 : 404).send(
+      `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;background:#f4f7fb;color:#0a1628;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><div style="background:#fff;border-radius:16px;padding:32px;max-width:420px;text-align:center"><h1 style="font-size:20px;margin:0 0 12px">${title}</h1><p style="font-size:14px;line-height:1.6;margin:0">${message}</p></div></body></html>`
+    );
+  });
+
   // ---------------- PUBLIC ----------------
 
   app.get('/api/public/site', (_req, res) => {
@@ -239,9 +259,11 @@ export function registerRoutes(app: Express): void {
   app.post('/api/public/contact', async (req, res) => {
     if (!rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
     if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni onayı gereklidir.');
+    const marketing = req.body?.marketing === true;
     getDb()
-      .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at) VALUES (?,?,?,?,?,?)')
-      .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso());
+      .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso(), marketing ? 1 : 0, nowIso(), 'website_contact_form', clientIp(req), crypto.randomBytes(16).toString('hex'));
     void sendMail(
       'info@polimersoft.com',
       'Iletisim Formu — ' + clean(req.body?.name, 120),
@@ -286,6 +308,8 @@ export function registerRoutes(app: Express): void {
     if (username.length < 3) return fail(res, 400, 'Kullanıcı adı en az 3 karakter olmalı.');
     if (password.length < 8) return fail(res, 400, 'Şifre en az 8 karakter olmalı.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 400, 'Geçerli bir e-posta girin.');
+    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni onayı gereklidir.');
+    const marketing = req.body?.marketing === true;
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return fail(res, 400, 'Bu kullanıcı adı alınmış.');
 
     const tenantId = uuid();
@@ -298,8 +322,8 @@ export function registerRoutes(app: Express): void {
         tenantId, name || `${username} etkinliği`, kind, email, now,
       );
       db.prepare(
-        'INSERT INTO users (id,tenant_id,username,password,email,email_verified,role,is_active,created_at) VALUES (?,?,?,?,?,0,?,1,?)',
-      ).run(userId, tenantId, username, bcrypt.hashSync(password, 10), email, 'owner', now);
+        'INSERT INTO users (id,tenant_id,username,password,email,email_verified,role,is_active,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token) VALUES (?,?,?,?,?,0,?,1,?,?,?,?,?,?)',
+      ).run(userId, tenantId, username, bcrypt.hashSync(password, 10), email, 'owner', now, marketing ? 1 : 0, nowIso(), 'website_register', clientIp(req), crypto.randomBytes(16).toString('hex'));
       db.prepare('INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)').run(
         uuid(), tenantId, 'trial', 'active', now, trialEnd, now,
       );
