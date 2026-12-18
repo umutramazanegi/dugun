@@ -420,6 +420,11 @@ export function Landing() {
             })}
           </div>
 
+          <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-sand bg-cream/60 p-4 text-center text-xs leading-relaxed text-ink-soft">
+            <strong className="text-ink">Ön Bilgilendirme:</strong> Paket fiyatlarına KDV dahildir; fiyatlar TL cinsindendir. Hizmet dijitaldir, ödeme onaylandığında lisans hesabınıza elektronik olarak tanımlanır. 6502 sayılı Kanun m.15/1-ğ uyarınca dijital hizmetin ifasına başlandığı anda cayma hakkı kullanılamaz; ifaya başlanmamışsa 14 gün içinde iade edilir. Abonelik süre sonunda otomatik yenilenmez; talebiniz üzerine uzatılır. Ayrıntılar için{' '}
+            <a href="/kvkk" className="font-semibold text-ink underline underline-offset-2">KVKK ve Ön Bilgilendirme</a> metnine bakın.
+          </div>
+
           {/* Comparison table */}
           <div className="mt-10 overflow-x-auto rounded-2xl border border-sand bg-white">
             <table className="w-full min-w-[720px] text-left text-[12px]">

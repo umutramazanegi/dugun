@@ -170,6 +170,7 @@ export function registerRoutes(app: Express): void {
       const u = db.prepare('UPDATE users SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
       const c = db.prepare('UPDATE contact_messages SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
       ok = u.changes > 0 || c.changes > 0;
+      if (ok) audit(null, 'anon', 'consent.unsubscribe', 'Pazarlama izni kaldırıldı', clientIp(req));
     }
     const title = ok ? 'İzniniz kaldırıldı' : 'Bağlantı geçersiz';
     const message = ok
@@ -385,6 +386,7 @@ export function registerRoutes(app: Express): void {
       | { id: string; tenant_id: string; password: string; role: SessionPayload['role']; is_active: number; email_verified: number }
       | undefined;
     if (!user || !bcrypt.compareSync(String(req.body?.password || ''), user.password)) {
+      audit(user?.tenant_id ?? null, user?.id ?? 'anon', 'auth.login.fail', `Başarısız giriş: ${clean(req.body?.username, 60)}`, clientIp(req));
       return fail(res, 401, 'Kullanıcı adı veya şifre hatalı.');
     }
     if (!user.is_active) return fail(res, 403, 'Hesabınız dondurulmuş.', 'ACCOUNT_DISABLED');
