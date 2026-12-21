@@ -53,7 +53,8 @@ export function mailShell(title: string, body: string, unsubscribeUrl?: string):
   <div style="font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.65;color:#4a3f36">${body}</div>
   <p style="margin-top:32px;padding-top:16px;border-top:1px solid #eee3d6;font-family:system-ui,sans-serif;font-size:12px;color:#a89a8b">
     Bu e-posta Polimersoft dijital davetiye platformu tarafından gönderildi.<br>
-    Polimersoft · Gaziosmanpaşa, İstanbul · +90 543 507 33 42 · info@polimersoft.com${footer}
+    Polimersoft · Gaziosmanpaşa, İstanbul · +90 543 507 33 42 · info@polimersoft.com${footer}<br>
+    E-postayı gelen kutunuzda göremiyorsanız spam / gereksiz klasörünü kontrol etmeyi unutmayın. Gönderen adresini (info@polimersoft.com) güvenli listeye ekleyebilirsiniz.
   </p>
 </div>`;
 }

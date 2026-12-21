@@ -221,6 +221,9 @@ export function Login() {
                   <div>
                     <Label>Doğrulama kodu</Label>
                     <Input value={code} onChange={(e) => setCode(e.target.value)} required inputMode="numeric" maxLength={6} placeholder="123456" className="text-center font-mono text-lg tracking-[0.45em]" />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                      E-posta gelmediyse spam / gereksiz klasörünü kontrol etmeyi unutmayın.
+                    </p>
                   </div>
                   {error && <p className="rounded-lg bg-[#fbeceb] px-3 py-2 text-xs font-medium text-rose">{error}</p>}
                   {info && <p className="rounded-lg bg-cream px-3 py-2 text-xs font-medium text-ink-soft">{info}</p>}

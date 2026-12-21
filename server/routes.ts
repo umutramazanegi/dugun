@@ -78,7 +78,7 @@ function issueOtp(userId: string, email: string | null) {
   void sendMail(
     email,
     'Polimersoft doğrulama kodunuz',
-    `Doğrulama kodunuz: ${code}\n\nKod 10 dakika geçerlidir.`,
+    `Doğrulama kodunuz: ${code}\n\nKod 10 dakika geçerlidir.\n\nE-postayı gelen kutunuzda göremiyorsanız spam / gereksiz klasörünü kontrol edin.`,
     mailShell('E-posta doğrulama', `<p>Doğrulama kodunuz:</p><p style="font-size:30px;letter-spacing:8px;font-weight:700;color:#2f2620">${code}</p><p>Kod 10 dakika geçerlidir.</p>`),
   ).then((r) => { if (!r.success) console.error('[OTP] gönderilemedi:', r.detail); });
 
