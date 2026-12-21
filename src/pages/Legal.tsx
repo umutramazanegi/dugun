@@ -38,7 +38,7 @@ Veriler sözleşmenin ifası ve meşru menfaat hukuki sebeplerine dayanarak işl
 Veriler, Türkiye'de bulunan hizmet aldığımız sunucu altyapısında saklanır. Hesap ve etkinlik verileri üyelik süresi boyunca ve hesap kapatıldıktan sonra en fazla 2 yıl, pazarlama iznine ilişkin kayıtlar izin geri alınana kadar saklanır; yasal saklama süreleri bunun dışındadır. Sürenin sonunda veriler silinir, yok edilir veya anonim hâle getirilir.
 
 5. Aktarım ve güvenlik
-Veriler yasal yükümlülükler dışında üçüncü kişilerle paylaşılmaz ve reklam amacıyla satılmaz. Yurt dışına aktarım gerekirse KVKK'nın ilgili hükümlerine uyulur. Her işletmenin verisi ayrı tutulur, erişim yetkiyle sınırlıdır. E-posta doğrulaması ve CAPTCHA ile hesap güvenliği desteklenir.
+Veriler yasal yükümlülükler dışında üçüncü kişilerle paylaşılmaz ve reklam amacıyla satılmaz. Yurt dışına aktarım gerekirse KVKK'nın ilgili hükümlerine uyulur. Her işletmenin verisi ayrı tutulur, erişim yetkiyle sınırlıdır. E-posta doğrulaması ve CAPTCHA ile hesap güvenliği desteklenir. Sitemizde kullanılan Cloudflare Turnstile (CAPTCHA), Google Fonts ve WhatsApp gibi üçüncü taraf hizmetler, hizmetin çalışması için teknik verileri (IP adresi, tarayıcı bilgileri ve çerezler gibi) yurt dışındaki sağlayıcılara aktarabilir; bu aktarımlar KVKK'nın yurt dışına aktarım ve güvenlik önlemlerine ilişkin hükümlerine uygun olarak yapılır ve gerekli idari/teknik tedbirler uygulanır.
 
 6. Haklarınız ve Başvuru
 KVKK madde 11 kapsamında bilgi alma, düzeltme, silme, yok etme ve itiraz haklarınızı info@polimersoft.com adresine yazılı olarak iletebilirsiniz; başvurular en geç 30 gün içinde yanıtlanır.
@@ -139,6 +139,9 @@ export function Legal({ kind }: { kind: LegalKind }) {
         </p>
         <article className="mt-8 whitespace-pre-wrap text-[13.5px] leading-relaxed text-ink-soft">{body}</article>
       </main>
+      <footer className="border-t border-sand px-4 py-6 text-center text-[11px] text-muted">
+        Polimersoft · Gaziosmanpaşa, İstanbul · +90 543 507 33 42 · info@polimersoft.com
+      </footer>
     </div>
   );
 }

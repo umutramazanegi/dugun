@@ -17,6 +17,7 @@ export function MemoryWall({ slug, guestName }: { slug: string; guestName: strin
   const [message, setMessage] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const [kvkk, setKvkk] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -50,12 +51,17 @@ export function MemoryWall({ slug, guestName }: { slug: string; guestName: strin
       setError('Bir fotoğraf seçin ya da birkaç cümle yazın.');
       return;
     }
+    if (!kvkk) {
+      setError('KVKK Aydınlatma Metni\'ni okuyup işaretlemeniz gerekiyor.');
+      return;
+    }
     setState('busy');
     setError('');
     try {
       const body = new FormData();
       body.append('guest_name', name || 'Misafir');
       body.append('message', message);
+      body.append('kvkk', kvkk ? 'true' : 'false');
       if (file) body.append('file', file);
       const res = await fetch(`/api/public/memory/${slug}`, { method: 'POST', body });
       const json = await res.json();
@@ -121,13 +127,29 @@ export function MemoryWall({ slug, guestName }: { slug: string; guestName: strin
                   <Camera className="h-4 w-4" /> {file ? file.name.slice(0, 40) : t('wall.upload')}
                 </button>
               </div>
+              <label className="flex items-start gap-2 text-[11px] leading-relaxed" style={{ color: theme.colors.muted }}>
+                <input
+                  type="checkbox"
+                  required
+                  checked={kvkk}
+                  onChange={(e) => setKvkk(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded"
+                  style={{ accentColor: theme.colors.accent }}
+                />
+                <span>
+                  <a href="/kvkk" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2" style={{ color: theme.colors.ink }}>
+                    KVKK Aydınlatma Metni
+                  </a>
+                  &apos;ni okudum, aydınlatıldım.
+                </span>
+              </label>
               {error && <p className="rounded-lg bg-[#fbeceb] px-3 py-2 text-xs text-rose">{error}</p>}
               {state === 'done' && (
                 <p className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: theme.colors.accentSoft }}>
                   <Check className="h-4 w-4" /> {t('wall.pending')}
                 </p>
               )}
-              <Button type="submit" full disabled={state === 'busy'} style={{ background: theme.colors.accent }}>
+              <Button type="submit" full disabled={state === 'busy' || !kvkk} style={{ background: theme.colors.accent }}>
                 <Send className="h-4 w-4" /> {state === 'busy' ? '…' : t('wall.send')}
               </Button>
             </form>

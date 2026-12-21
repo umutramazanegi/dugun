@@ -81,6 +81,7 @@ export function Invitation({ slug, guestName, openWall }: Props) {
   const [captcha, setCaptcha] = useState({ id: '', answer: '', token: '' });
   const [captchaReset, setCaptchaReset] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [rsvpKvkk, setRsvpKvkk] = useState(false);
   const [copied, setCopied] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
@@ -189,7 +190,7 @@ export function Invitation({ slug, guestName, openWall }: Props) {
     ev.preventDefault();
     setBusy(true);
     try {
-      await api.post(`/public/rsvp/${slug}`, { ...form, captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token });
+      await api.post(`/public/rsvp/${slug}`, { ...form, kvkk: rsvpKvkk, captchaId: captcha.id, captcha: captcha.answer, turnstileToken: captcha.token });
       setRsvpSent(true);
     } catch (err) {
       alert((err as Error).message);
@@ -441,8 +442,24 @@ export function Invitation({ slug, guestName, openWall }: Props) {
                 <Label>{t('inv.note')}</Label>
                 <Textarea rows={2} value={form.note} onChange={(ev) => setForm({ ...form, note: ev.target.value })} placeholder="Alerji, ulaşım, özel istek…" />
               </div>
+              <label className="flex items-start gap-2 text-[11px] leading-relaxed" style={{ color: theme.colors.muted }}>
+                <input
+                  type="checkbox"
+                  required
+                  checked={rsvpKvkk}
+                  onChange={(ev) => setRsvpKvkk(ev.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded"
+                  style={{ accentColor: theme.colors.accent }}
+                />
+                <span>
+                  <a href="/kvkk" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2" style={{ color: theme.colors.ink }}>
+                    KVKK Aydınlatma Metni
+                  </a>
+                  &apos;ni okudum, aydınlatıldım.
+                </span>
+              </label>
               <Captcha onChange={(v) => setCaptcha(v)} resetSignal={captchaReset} />
-              <Button type="submit" full disabled={busy} style={{ background: theme.colors.accent }}>
+              <Button type="submit" full disabled={busy || !rsvpKvkk} style={{ background: theme.colors.accent }}>
                 {busy ? '…' : t('inv.send')}
               </Button>
             </form>

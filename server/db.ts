@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import { decryptSecret, encryptSecret } from './security';
 
 export type DB = Database.Database;
 
@@ -266,6 +267,18 @@ function migrate(database: DB): void {
   ensure('contact_messages', 'consent_ip', 'consent_ip TEXT');
   ensure('contact_messages', 'unsubscribe_token', 'unsubscribe_token TEXT');
   ensure('contact_messages', 'unsubscribed_at', 'unsubscribed_at TEXT');
+
+  // Encrypt any legacy plaintext SMTP password already stored in site_settings.
+  const smtpPass = database.prepare("SELECT value FROM site_settings WHERE key = 'smtp_pass'").get() as
+    | { value: string | null }
+    | undefined;
+  if (smtpPass?.value && !smtpPass.value.startsWith('enc:v1:')) {
+    const plain = decryptSecret(smtpPass.value);
+    if (plain) {
+      setSiteSetting('smtp_pass', encryptSecret(plain));
+      console.log('[DB] migrated site_settings.smtp_pass to encrypted storage');
+    }
+  }
 }
 
 function seed(database: DB): void {
@@ -278,7 +291,12 @@ function seed(database: DB): void {
   if (existing) return;
 
   const superUser = process.env.SUPER_ADMIN_USER || 'admin';
-  const superPass = process.env.SUPER_ADMIN_PASSWORD || 'Admin.2587';
+  let superPass = (process.env.SUPER_ADMIN_PASSWORD || '').trim();
+  let generated = false;
+  if (!superPass) {
+    superPass = crypto.randomBytes(18).toString('base64url');
+    generated = true;
+  }
 
   database.prepare('INSERT OR IGNORE INTO tenants (id,name,kind,owner_email,created_at) VALUES (?,?,?,?,?)')
     .run('platform', 'Polimersoft', 'agency', DEFAULT_SETTINGS.support_email, nowIso());
@@ -291,7 +309,11 @@ function seed(database: DB): void {
     'INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)',
   ).run(crypto.randomUUID(), 'platform', 'yearly', 'active', nowIso(), end.toISOString(), nowIso());
 
-  console.log(`[DB] Super admin ready: ${superUser} / ${superPass}`);
+  if (generated) {
+    console.warn(`[DB] SUPER_ADMIN_PASSWORD is not set. Generated one-time super admin password for "${superUser}": ${superPass}`);
+  } else {
+    console.log(`[DB] Super admin ready: ${superUser}`);
+  }
 }
 
 export function initDb(): void {

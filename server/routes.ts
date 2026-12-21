@@ -12,6 +12,9 @@ import {
   createCaptcha,
   checkCaptcha,
   csvCell,
+  decryptSecret,
+  encryptSecret,
+  maskSecret,
   rateLimit,
   readSession,
   setSessionCookie,
@@ -222,6 +225,9 @@ export function registerRoutes(app: Express): void {
     if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
 
     if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
+    if (req.body?.kvkk !== true && req.body?.kvkk !== 'true') {
+      return fail(res, 400, 'KVKK Aydınlatma Metni okundu bilgisinin onaylanması gereklidir.');
+    }
 
     const name = clean(req.body?.name, 120);
     const status = ['yes', 'no', 'maybe'].includes(req.body?.status) ? req.body.status : 'yes';
@@ -260,7 +266,7 @@ export function registerRoutes(app: Express): void {
   app.post('/api/public/contact', async (req, res) => {
     if (!rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
     if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
-    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni onayı gereklidir.');
+    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni\'ni okuduğunuzu bildirmeniz gereklidir.');
     const marketing = req.body?.marketing === true;
     getDb()
       .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -309,7 +315,7 @@ export function registerRoutes(app: Express): void {
     if (username.length < 3) return fail(res, 400, 'Kullanıcı adı en az 3 karakter olmalı.');
     if (password.length < 8) return fail(res, 400, 'Şifre en az 8 karakter olmalı.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 400, 'Geçerli bir e-posta girin.');
-    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni onayı gereklidir.');
+    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni\'ni okuduğunuzu bildirmeniz gereklidir.');
     const marketing = req.body?.marketing === true;
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return fail(res, 400, 'Bu kullanıcı adı alınmış.');
 
@@ -637,6 +643,9 @@ export function registerRoutes(app: Express): void {
       | { id: string; tenant_id: string; memory_approved: number; allow_memory_wall: number }
       | undefined;
     if (!event) return fail(res, 404, 'Davetiye bulunamadı.');
+    if (req.body?.kvkk !== true && req.body?.kvkk !== 'true') {
+      return fail(res, 400, 'KVKK Aydınlatma Metni okundu bilgisinin onaylanması gereklidir.');
+    }
     if (!event.allow_memory_wall) return fail(res, 403, 'Bu davetiyede anı duvarı kapalı.');
     if (!featureOn(event.tenant_id, 'memoryWall')) return fail(res, 403, 'Anı duvarı bu pakette kapalı.');
 
@@ -854,7 +863,10 @@ export function registerRoutes(app: Express): void {
     res.json({ success: true });
   });
 
-  app.get('/api/super/site-settings', requireSuper, (_req, res) => res.json(getSiteSettings()));
+  app.get('/api/super/site-settings', requireSuper, (_req, res) => {
+    const settings = getSiteSettings();
+    res.json({ ...settings, smtp_pass: maskSecret(decryptSecret(settings.smtp_pass)) });
+  });
 
   app.put('/api/super/site-settings', requireSuper, (req, res) => {
     const allowed = [
@@ -862,7 +874,16 @@ export function registerRoutes(app: Express): void {
       'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'smtp_secure', 'plan_prices',
       'kvkk_text', 'cookie_policy_text', 'privacy_policy_text', 'terms_text',
     ];
-    for (const key of allowed) if (typeof req.body?.[key] === 'string') setSiteSetting(key, req.body[key]);
+    for (const key of allowed) {
+      const value = req.body?.[key];
+      if (typeof value !== 'string') continue;
+      if (key === 'smtp_pass') {
+        if (!value.trim() || value.includes('••••')) continue;
+        setSiteSetting(key, encryptSecret(value));
+        continue;
+      }
+      setSiteSetting(key, value);
+    }
     res.json({ success: true });
   });
 }
