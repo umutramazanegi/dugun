@@ -3,6 +3,7 @@ import { usePath, navigate, parsePath } from './lib/router';
 import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { Legal, type LegalKind } from './pages/Legal';
+import { InfoPage, type InfoKind } from './pages/InfoPage';
 import { Dashboard } from './pages/Dashboard';
 import { SuperAdmin } from './pages/SuperAdmin';
 import { Invitation } from './pages/Invitation';
@@ -36,12 +37,18 @@ export default function App() {
     'kullanim-kosullari': 'kullanim-kosullari',
   };
 
+  const info: Record<string, InfoKind> = {
+    hakkimizda: 'hakkimizda',
+    iletisim: 'iletisim',
+  };
+
   let page: React.ReactNode;
   if (parts.length === 0) page = <Landing />;
   else if (parts[0] === 'login') page = <Login />;
   else if (parts[0] === 'panel') page = <Dashboard />;
   else if (parts[0] === 'super-admin') page = <SuperAdmin />;
   else if (legal[parts[0]]) page = <Legal kind={legal[parts[0]]} />;
+  else if (info[parts[0]]) page = <InfoPage kind={info[parts[0]]} />;
   else
     page = (
       <div className="flex min-h-screen flex-col items-center justify-center bg-ivory px-6 text-center">

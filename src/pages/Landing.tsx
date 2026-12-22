@@ -208,13 +208,15 @@ export function Landing() {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-ivory"><Heart className="h-4 w-4" /></span>
             <span className="font-display text-lg font-semibold tracking-tight text-ink">Polimersoft</span>
           </a>
-          <nav className="hidden items-center gap-7 md:flex">
+          <nav className="hidden items-center gap-5 md:flex lg:gap-7">
             {[
               ['#temalar', t('nav.themes')], ['#ozellikler', t('nav.modules')], ['#nasil', t('nav.how')],
               ['#paketler', t('nav.pricing')], ['#sss', t('nav.faq')],
             ].map(([href, label]) => (
               <a key={href} href={href} className="text-[13px] font-medium text-ink-soft transition-colors hover:text-ink">{label}</a>
             ))}
+            <a href="/hakkimizda" className="text-[13px] font-medium text-ink-soft transition-colors hover:text-ink">{t('nav.about')}</a>
+            <a href="/iletisim" className="text-[13px] font-medium text-ink-soft transition-colors hover:text-ink">{t('nav.contact')}</a>
           </nav>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
@@ -540,11 +542,13 @@ export function Landing() {
                 <li><a className="hover:text-ink" href="/cerez-politikasi">{t('footer.cookie')}</a></li>
                 <li><a className="hover:text-ink" href="/gizlilik-politikasi">{t('footer.privacy')}</a></li>
                 <li><a className="hover:text-ink" href="/kullanim-kosullari">{t('footer.terms')}</a></li>
+                <li><a className="hover:text-ink" href="/hakkimizda">{t('footer.about')}</a></li>
               </ul>
             </div>
             <div className="sm:col-span-2 lg:col-span-2">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-ink">{t('footer.contact')}</p>
               <ul className="space-y-2 text-[13px] text-ink-soft">
+                <li><a className="hover:text-ink" href="/iletisim">{t('nav.contact')}</a></li>
                 <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 text-muted" /><a className="hover:text-ink" href={`mailto:${supportEmail}`}>{supportEmail}</a></li>
                 {hasWhatsapp && (
                   <li className="flex items-center gap-2"><MessageCircle className="h-3.5 w-3.5 text-[#5b7a4b]" /><a className="hover:text-ink" href={waLink(whatsapp, 'Destek')} target="_blank" rel="noreferrer">WhatsApp</a></li>
@@ -556,6 +560,8 @@ export function Landing() {
           <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-sand pt-6 text-[11px] text-muted sm:flex-row">
             <p>© {new Date().getFullYear()} Polimersoft. {t('footer.rights')}</p>
             <div className="flex items-center gap-4">
+              <a className="hover:text-ink" href="/hakkimizda">{t('nav.about')}</a>
+              <a className="hover:text-ink" href="/iletisim">{t('nav.contact')}</a>
               <a className="hover:text-ink" href="/kvkk">KVKK</a>
               <a className="hover:text-ink" href="/kullanim-kosullari">Koşullar</a>
             </div>
