@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS upgrade_requests (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   requested_plan TEXT NOT NULL,
+  request_type TEXT NOT NULL DEFAULT 'upgrade',
   note TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   admin_note TEXT,
@@ -255,6 +256,7 @@ function migrate(database: DB): void {
   ensure('events', 'memory_approved', 'memory_approved INTEGER NOT NULL DEFAULT 0');
   ensure('events', 'type', "type TEXT NOT NULL DEFAULT 'dugun'");
   ensure('events', 'is_archived', 'is_archived INTEGER NOT NULL DEFAULT 0');
+  ensure('upgrade_requests', 'request_type', "request_type TEXT NOT NULL DEFAULT 'upgrade'");
   ensure('users', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
   ensure('users', 'consent_at', 'consent_at TEXT');
   ensure('users', 'consent_source', 'consent_source TEXT');

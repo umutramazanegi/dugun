@@ -95,6 +95,7 @@ export interface SuperTenant {
 export interface UpgradeRequest {
   id: string;
   requested_plan: string;
+  request_type?: 'upgrade' | 'downgrade';
   note: string | null;
   status: 'pending' | 'contacted' | 'closed';
   admin_note: string | null;
@@ -186,5 +187,5 @@ export const api = {
   get: <T>(p: string) => request<T>(p),
   post: <T>(p: string, b?: unknown) => request<T>(p, { method: 'POST', body: JSON.stringify(b || {}) }),
   put: <T>(p: string, b?: unknown) => request<T>(p, { method: 'PUT', body: JSON.stringify(b || {}) }),
-  del: <T>(p: string) => request<T>(p, { method: 'DELETE' }),
+  del: <T>(p: string, body?: unknown) => request<T>(p, { method: 'DELETE', body: body === undefined ? undefined : JSON.stringify(body) }),
 };

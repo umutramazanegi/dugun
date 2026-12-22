@@ -96,6 +96,15 @@ export function SuperAdmin() {
     notify('Talep güncellendi.');
   };
 
+  const approveRequest = async (id: string) => {
+    if (!confirm('Bu talep onaylanacak ve müşterinin lisansı istenen pakete göre güncellenecek. Devam edilsin mi?')) return;
+    try {
+      await api.put(`/super/requests/${id}`, { status: 'closed', apply: true });
+      await load();
+      notify('Talep onaylandı ve lisans uygulandı.');
+    } catch (e) { notify((e as Error).message); }
+  };
+
   const updateOrder = async (id: string, status: string) => {
     await api.put(`/super/orders/${id}`, { status });
     await load();
@@ -200,14 +209,20 @@ export function SuperAdmin() {
                 {requests.map((r) => (
                   <tr key={r.id} className="hover:bg-white/[0.03]">
                     <td className="px-4 py-3"><p className="font-semibold">{r.tenant_name}</p><p className="text-[10px] text-ivory/40">{r.owner_username}</p></td>
-                    <td className="px-4 py-3"><Badge tone="gold">{r.requested_plan}</Badge></td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone="gold">{r.requested_plan}</Badge>
+                        <Badge tone={r.request_type === 'downgrade' ? 'sand' : 'green'}>{r.request_type === 'downgrade' ? 'Düşürme' : 'Yükseltme'}</Badge>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-ivory/60">{r.current_plan || '—'}</td>
                     <td className="max-w-[200px] px-4 py-3 text-[11px] text-ivory/60">{r.note || '—'}</td>
                     <td className="px-4 py-3 text-[11px] text-ivory/50">{new Date(r.created_at).toLocaleString('tr-TR')}</td>
                     <td className="px-4 py-3"><Badge tone={r.status === 'pending' ? 'amber' : r.status === 'contacted' ? 'gold' : 'sand'}>{r.status === 'pending' ? 'bekliyor' : r.status === 'contacted' ? 'iletişimde' : 'kapandı'}</Badge></td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {r.status !== 'contacted' && <button onClick={() => updateRequest(r.id, 'contacted')} className="mr-1 rounded-lg bg-gold/20 px-2 py-1 text-[10px] font-bold text-gold-soft">İletişim</button>}
-                      {r.status !== 'closed' && <button onClick={() => updateRequest(r.id, 'closed')} className="rounded-lg bg-[#9fc48a]/15 px-2 py-1 text-[10px] font-bold text-[#9fc48a]">Kapat</button>}
+                      {r.status !== 'closed' && <button onClick={() => approveRequest(r.id)} className="mr-1 rounded-lg bg-[#9fc48a]/20 px-2 py-1 text-[10px] font-bold text-[#9fc48a]">Onayla ve uygula</button>}
+                      {r.status !== 'contacted' && r.status !== 'closed' && <button onClick={() => updateRequest(r.id, 'contacted')} className="mr-1 rounded-lg bg-gold/20 px-2 py-1 text-[10px] font-bold text-gold-soft">İletişim</button>}
+                      {r.status !== 'closed' && <button onClick={() => updateRequest(r.id, 'closed')} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-ivory/70">Kapat</button>}
                     </td>
                   </tr>
                 ))}
