@@ -30,10 +30,7 @@
       -webkit-font-smoothing: antialiased;
     }
     .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
-    header.top {
-      padding: 44px 0 18px;
-      text-align: center;
-    }
+    header.top { padding: 44px 0 8px; text-align: center; }
     .eyebrow {
       display: inline-flex;
       align-items: center;
@@ -60,12 +57,67 @@
     }
     h1 em { font-style: italic; color: #8a6a3d; }
     .lead {
-      max-width: 640px;
+      max-width: 660px;
       margin: 14px auto 0;
       font-size: 14px;
       line-height: 1.7;
       color: var(--ink-soft);
     }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px 24px;
+      margin-top: 46px;
+      padding-top: 30px;
+      border-top: 1px solid var(--sand);
+    }
+    .section-head h2 {
+      margin: 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: clamp(28px, 3.8vw, 38px);
+      font-weight: 500;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+    .section-head p {
+      margin: 8px 0 0;
+      max-width: 560px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--ink-soft);
+    }
+    .section-head .count {
+      flex: none;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--sand);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--ink-soft);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .chip i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.12); flex: none; }
+    .chip:hover { border-color: var(--gold); color: var(--ink); }
+    .chip.active { background: var(--ink); border-color: var(--ink); color: #fbf8f3; }
+    .chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
     .toolbar {
       display: flex;
@@ -73,7 +125,7 @@
       align-items: flex-end;
       justify-content: center;
       gap: 14px;
-      margin: 30px auto 0;
+      margin: 22px auto 0;
       padding: 18px;
       max-width: 980px;
       border-radius: 22px;
@@ -105,25 +157,6 @@
     }
     .field input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(194, 161, 115, 0.2); }
     .themes { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; justify-content: center; padding-top: 2px; }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 8px 13px;
-      border-radius: 999px;
-      border: 1px solid var(--sand);
-      background: #fff;
-      color: var(--ink-soft);
-      font: inherit;
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .chip i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.12); flex: none; }
-    .chip:hover { border-color: var(--gold); color: var(--ink); }
-    .chip.active { background: var(--ink); border-color: var(--ink); color: #fbf8f3; }
-    .chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
     .meta-row {
       display: flex;
@@ -142,8 +175,9 @@
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 22px;
-      padding: 30px 0 50px;
+      padding: 24px 0 12px;
     }
+    .grid + .grid { padding-top: 0; }
     @media (max-width: 1080px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 820px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
     @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .toolbar { padding: 14px; } }
@@ -165,6 +199,7 @@
       box-shadow: 0 36px 70px -40px rgba(34, 28, 23, 0.55);
     }
     .card.done { border-color: rgba(194, 161, 115, 0.7); }
+    .card[hidden] { display: none; }
     .frame {
       position: relative;
       aspect-ratio: 9 / 15.5;
@@ -179,6 +214,66 @@
       border: 0;
       display: block;
     }
+
+    /* Video kartları */
+    .video-card { cursor: pointer; text-align: left; padding: 0; font: inherit; color: inherit; }
+    .video-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    .video-frame { background: #1a1613; overflow: hidden; }
+    .video-frame video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #1a1613;
+    }
+    .video-play {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      z-index: 3;
+      width: 58px;
+      height: 58px;
+      transform: translate(-50%, -50%) scale(0.9);
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--ink);
+      box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      opacity: 0.92;
+      transition: opacity 0.3s, transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+      pointer-events: none;
+    }
+    .video-play svg { width: 20px; height: 20px; margin-left: 3px; }
+    .video-card.playing .video-play { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+    .video-card:hover .video-play { opacity: 1; }
+    .video-badge {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(20, 16, 13, 0.62);
+      color: #f9f4ec;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+    .video-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+    .video-card.playing .video-badge { background: rgba(194, 161, 115, 0.9); color: #221c17; }
+    .video-card.playing .video-badge i { background: #221c17; animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
     .card-body {
       display: flex;
       align-items: flex-start;
@@ -186,7 +281,7 @@
       gap: 10px;
       padding: 14px 16px 16px;
     }
-    .card-body h2 {
+    .card-body h3 {
       margin: 0;
       font-family: "Cormorant Garamond", Georgia, serif;
       font-size: 20px;
@@ -242,7 +337,122 @@
     .frame:hover .open-link, .open-link:focus-visible { opacity: 1; }
     .open-link:hover { color: var(--ink); }
 
+    /* Video oynatıcı katmanı */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 24px;
+      background: rgba(18, 14, 11, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0.3s;
+    }
+    .lightbox.open { opacity: 1; visibility: visible; }
+    .lightbox-phone {
+      position: relative;
+      width: min(46vh, 360px);
+      max-width: calc(100vw - 32px);
+      aspect-ratio: 9 / 16;
+      max-height: calc(100vh - 48px);
+      border-radius: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #000;
+      overflow: hidden;
+      box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.85), 0 0 0 8px rgba(255, 255, 255, 0.05);
+      transform: translateY(16px) scale(0.97);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .lightbox.open .lightbox-phone { transform: none; }
+    .lightbox-phone video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+    .lightbox-side {
+      width: min(300px, 30vw);
+      color: #fbf8f3;
+      transform: translateY(10px);
+      opacity: 0;
+      transition: opacity 0.4s ease 0.1s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+    }
+    .lightbox.open .lightbox-side { opacity: 1; transform: none; }
+    .lightbox-side .kicker {
+      margin: 0;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .lightbox-side h3 {
+      margin: 10px 0 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 34px;
+      font-weight: 500;
+      line-height: 1.08;
+    }
+    .lightbox-side p {
+      margin: 10px 0 0;
+      font-size: 13px;
+      line-height: 1.65;
+      color: rgba(251, 248, 243, 0.72);
+    }
+    .lightbox-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    .lb-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fbf8f3;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .lb-btn:hover { background: rgba(255, 255, 255, 0.18); border-color: var(--gold); }
+    .lb-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .lb-btn.primary { background: var(--gold); border-color: var(--gold); color: #221c17; }
+    .lb-btn.primary:hover { background: #d3b488; }
+    .lb-btn svg { width: 13px; height: 13px; }
+    .lb-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      z-index: 2;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fbf8f3;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .lb-close:hover { background: rgba(255, 255, 255, 0.2); }
+    .lb-close:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    @media (max-width: 720px) {
+      .lightbox { flex-direction: column; gap: 14px; padding: 16px; overflow-y: auto; }
+      .lightbox-phone { width: min(62vh, 340px); }
+      .lightbox-side { width: min(360px, 100%); text-align: center; }
+      .lightbox-side h3 { font-size: 26px; }
+      .lightbox-actions { justify-content: center; }
+      .lb-close { top: 10px; right: 10px; }
+    }
+
     footer.bottom {
+      margin-top: 46px;
       padding: 28px 0 46px;
       text-align: center;
       font-size: 11px;
@@ -257,9 +467,46 @@
       <p class="eyebrow">Polimersoft · Dijital Davetiye</p>
       <h1>Açılış <em>animasyonları</em></h1>
       <p class="lead">
-        Davetiye açılmadan önce misafiri karşılayan sekiz özgün sahne. Hepsi tema renkleriyle çalışır,
-        mobilde taşmaz ve “Yeniden” düğmesiyle tekrar oynatılabilir. Bir karta tıklayıp “Aç” düğmesine basarak deneyin.
+        Davetiye açılmadan önce misafiri karşılayan sahneler: hazır çekilmiş 16 video açılış ve
+        tema renkleriyle çalışan 8 kod animasyonu. Video kartlarına tıklayıp büyütün; kod sahnelerinin
+        adını, tarihini ve temasını üstteki alandan değiştirebilirsiniz.
       </p>
+      <div class="meta-row">
+        <span><b>16</b> video açılış</span>
+        <span><b>8</b> kod animasyonu</span>
+        <span><b>10</b> tema paleti</span>
+        <span>Dokunmatik uyumlu</span>
+        <span>Hareket azaltma desteği</span>
+      </div>
+    </header>
+
+    <!-- VİDEO AÇILIŞLARI -->
+    <section id="videolar">
+      <div class="section-head">
+        <div>
+          <h2>Video açılışları</h2>
+          <p>Hazır MP4 dosyaları. Kart üzerine gelince ya da görünür olunca sessizce oynar; tıklayınca büyük oynatıcıda açılır.</p>
+        </div>
+        <div class="filters" id="videoFilters" role="group" aria-label="Ton filtresi">
+          <button type="button" class="chip active" data-tone="all">Tümü</button>
+          <button type="button" class="chip" data-tone="light">Açık</button>
+          <button type="button" class="chip" data-tone="dark">Koyu</button>
+        </div>
+        <span class="count" id="videoCount">16 açılış</span>
+      </div>
+
+      <div class="grid" id="videoGrid"></div>
+    </section>
+
+    <!-- KOD ANİMASYONLARI -->
+    <section id="kod">
+      <div class="section-head">
+        <div>
+          <h2>Kodla üretilen açılışlar</h2>
+          <p>Tek dosya HTML sahneleri; tema paleti, isim, tarih ve misafir adına göre canlı üretilir. “Aç” düğmesine basarak deneyin.</p>
+        </div>
+        <span class="count">8 açılış</span>
+      </div>
 
       <div class="toolbar">
         <div class="field">
@@ -281,26 +528,230 @@
         <div class="themes" id="themes" role="group" aria-label="Tema seçimi"></div>
       </div>
 
-      <div class="meta-row">
-        <span><b>8</b> açılış</span>
-        <span><b>10</b> tema paleti</span>
-        <span>Dokunmatik uyumlu</span>
-        <span>Hareket azaltma desteği</span>
-        <span>Tek dosya · bağımlılık yok</span>
-      </div>
-    </header>
-
-    <main class="grid" id="grid"></main>
+      <div class="grid" id="grid"></div>
+    </section>
 
     <footer class="bottom">
-      Polimersoft · Gaziosmanpaşa, İstanbul · info@polimersoft.com — Bu sahneler Polimersoft için özgün olarak üretilmiştir.
+      Polimersoft · Gaziosmanpaşa, İstanbul · info@polimersoft.com
     </footer>
+  </div>
+
+  <!-- Video oynatıcı -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lbTitle" aria-hidden="true">
+    <button class="lb-close" type="button" id="lbClose" aria-label="Kapat">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="lightbox-phone">
+      <video id="lbVideo" playsinline loop muted preload="none"></video>
+    </div>
+    <div class="lightbox-side">
+      <p class="kicker" id="lbKicker">Video açılış</p>
+      <h3 id="lbTitle">Başlık</h3>
+      <p id="lbDesc">Açıklama</p>
+      <div class="lightbox-actions">
+        <button class="lb-btn primary" type="button" id="lbReplay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          Yeniden Oynat
+        </button>
+        <a class="lb-btn" id="lbOpen" href="#" target="_blank" rel="noopener">Yeni sekmede aç</a>
+      </div>
+    </div>
   </div>
 
   <script>
     (function () {
+      var VIDEOS = [
+        { file: 'videos/v01-fildisi.mp4', no: '01', title: 'Fildişi', tone: 'light', tag: 'Açık · Klasik', desc: 'Krem ve fildişi tonlarında, sıcak ışıklı klasik karşılama.' },
+        { file: 'videos/v02-kum.mp4', no: '02', title: 'Kum', tone: 'light', tag: 'Açık · Bohem', desc: 'Kum ve kahve tonlarında doğal, toprak dokulu açılış.' },
+        { file: 'videos/v03-safak.mp4', no: '03', title: 'Şafak', tone: 'light', tag: 'Açık · Romantik', desc: 'Karanlıktan aydınlığa açılan krem ışık.' },
+        { file: 'videos/v04-sade-beyaz.mp4', no: '04', title: 'Sade Beyaz', tone: 'light', tag: 'Açık · Minimal', desc: 'Beyaz zemin ve grafit çizgilerle sade bir başlangıç.' },
+        { file: 'videos/v05-ten.mp4', no: '05', title: 'Ten', tone: 'light', tag: 'Açık · Romantik', desc: 'Sıcak ten ve şeftali tonlarında yumuşak akış.' },
+        { file: 'videos/v06-zeytin.mp4', no: '06', title: 'Zeytin', tone: 'light', tag: 'Açık · Zeytin', desc: 'Adaçayı ve zeytin yeşilinin huzurlu hâli.' },
+        { file: 'videos/v07-krem.mp4', no: '07', title: 'Krem', tone: 'light', tag: 'Açık · Klasik', desc: 'Yumuşak krem ve altın dokunuşlar.' },
+        { file: 'videos/v08-tas.mp4', no: '08', title: 'Taş', tone: 'light', tag: 'Açık · Bohem', desc: 'Taş ve taupe tonlarında sakin bir açılış.' },
+        { file: 'videos/v09-adacayi.mp4', no: '09', title: 'Adaçayı', tone: 'light', tag: 'Açık · Zeytin', desc: 'Yeşilin en yumuşak tonu.' },
+        { file: 'videos/v10-pudra.mp4', no: '10', title: 'Pudra', tone: 'light', tag: 'Açık · Çiçekli', desc: 'Pudra pembesi, romantik çizgiler.' },
+        { file: 'videos/v11-kina.mp4', no: '11', title: 'Kına & Bakır', tone: 'dark', tag: 'Koyu · Kına', desc: 'Koyu zemin üzerinde bakır parıltısı.' },
+        { file: 'videos/v12-gece-mavisi.mp4', no: '12', title: 'Gece Mavisi', tone: 'dark', tag: 'Koyu · Gece Mavisi', desc: 'Derin petrol mavisi, sakin ve asil.' },
+        { file: 'videos/v13-altin-varak.mp4', no: '13', title: 'Altın Varak', tone: 'dark', tag: 'Koyu · Altın Varak', desc: 'Siyah üzerine altın; gösterişli bir karşılama.' },
+        { file: 'videos/v14-terracotta.mp4', no: '14', title: 'Terracotta', tone: 'light', tag: 'Açık · Bohem', desc: 'Kiremit ve gül tonlarında sıcak bir yorum.' },
+        { file: 'videos/v15-zeytin-bahcesi.mp4', no: '15', title: 'Zeytin Bahçesi', tone: 'light', tag: 'Açık · Zeytin', desc: 'Zeytin yeşilinin ikinci, daha ferah yorumu.' },
+        { file: 'videos/v16-gece.mp4', no: '16', title: 'Gece', tone: 'dark', tag: 'Koyu · Modern', desc: 'Neredeyse siyah; dramatik ve net.' }
+      ];
+
+      var videoGrid = document.getElementById('videoGrid');
+      var videoCount = document.getElementById('videoCount');
+      var filterWrap = document.getElementById('videoFilters');
+      var activeTone = 'all';
+
+      function posterOf(file) { return file.replace(/\.mp4$/, '.jpg'); }
+
+      function buildVideos() {
+        videoGrid.innerHTML = VIDEOS.map(function (v) {
+          return (
+            '<div class="card video-card" role="button" tabindex="0" data-tone="' + v.tone + '" data-file="' + v.file + '" aria-label="' + v.title + ' açılışını oynat">' +
+              '<span class="frame video-frame">' +
+                '<video muted loop playsinline preload="none" poster="' + posterOf(v.file) + '" data-src="' + v.file + '"></video>' +
+                '<span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg></span>' +
+                '<span class="video-badge"><i></i><span class="badge-text">Oynat</span></span>' +
+              '</span>' +
+              '<span class="card-body">' +
+                '<span><h3>' + v.title + '</h3><p>' + v.tag + ' — ' + v.desc + '</p></span>' +
+                '<span class="num">' + v.no + '</span>' +
+              '</span>' +
+            '</div>'
+          );
+        }).join('');
+        setupVideoBehaviour();
+        applyFilter();
+      }
+
+      var io = null;
+      function setupVideoBehaviour() {
+        if (io) io.disconnect();
+        var cards = videoGrid.querySelectorAll('.video-card');
+        Array.prototype.forEach.call(cards, function (card) {
+          var vid = card.querySelector('video');
+          var badge = card.querySelector('.badge-text');
+          function ensure() {
+            if (!vid.getAttribute('src')) {
+              vid.setAttribute('src', vid.getAttribute('data-src'));
+              vid.load();
+            }
+          }
+          function play() {
+            ensure();
+            var p = vid.play();
+            if (p && p.catch) p.catch(function () {});
+          }
+          function pause() {
+            vid.pause();
+          }
+          vid.addEventListener('playing', function () { card.classList.add('playing'); badge.textContent = 'Oynuyor'; });
+          vid.addEventListener('pause', function () { card.classList.remove('playing'); badge.textContent = 'Oynat'; });
+          card.addEventListener('mouseenter', play);
+          card.addEventListener('mouseleave', function () { if (!card.dataset.visible) pause(); });
+          card.addEventListener('focus', play);
+          card.addEventListener('blur', function () { if (!card.dataset.visible) pause(); });
+          card.addEventListener('click', function () { openVideo(card.getAttribute('data-file')); });
+          card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openVideo(card.getAttribute('data-file'));
+            }
+          });
+        });
+
+        if (!('IntersectionObserver' in window)) return;
+        io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            var card = entry.target;
+            var vid = card.querySelector('video');
+            if (entry.isIntersecting) {
+              card.dataset.visible = '1';
+              if (card.matches(':hover') || document.activeElement === card) return;
+              if (!vid.getAttribute('src')) {
+                vid.setAttribute('src', vid.getAttribute('data-src'));
+                vid.load();
+              }
+              var p = vid.play();
+              if (p && p.catch) p.catch(function () {});
+            } else {
+              delete card.dataset.visible;
+              vid.pause();
+            }
+          });
+        }, { threshold: 0.55 });
+        Array.prototype.forEach.call(cards, function (card) { io.observe(card); });
+
+        // Kullanıcı hareketi azaltmayı seçtiyse yalnızca tıklamayla oynat
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          if (io) io.disconnect();
+          Array.prototype.forEach.call(cards, function (card) {
+            card.dataset.reduced = '1';
+          });
+        }
+      }
+
+      Array.prototype.forEach.call(filterWrap.querySelectorAll('.chip'), function (btn) {
+        btn.addEventListener('click', function () {
+          activeTone = btn.getAttribute('data-tone');
+          Array.prototype.forEach.call(filterWrap.querySelectorAll('.chip'), function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          applyFilter();
+        });
+      });
+
+      function applyFilter() {
+        var shown = 0;
+        Array.prototype.forEach.call(videoGrid.querySelectorAll('.video-card'), function (card) {
+          var ok = activeTone === 'all' || card.getAttribute('data-tone') === activeTone;
+          card.hidden = !ok;
+          if (!ok) {
+            var vid = card.querySelector('video');
+            vid.pause();
+          }
+          if (ok) shown++;
+        });
+        videoCount.textContent = shown + ' açılış';
+      }
+
+      // ---- Lightbox ----
+      var lb = document.getElementById('lightbox');
+      var lbVideo = document.getElementById('lbVideo');
+      var lbTitle = document.getElementById('lbTitle');
+      var lbDesc = document.getElementById('lbDesc');
+      var lbKicker = document.getElementById('lbKicker');
+      var lbOpen = document.getElementById('lbOpen');
+      var lastFocus = null;
+
+      function openVideo(file) {
+        var item = VIDEOS.filter(function (v) { return v.file === file; })[0];
+        if (!item) return;
+        lastFocus = document.activeElement;
+        lbTitle.textContent = item.title;
+        lbDesc.textContent = item.tag + ' — ' + item.desc;
+        lbKicker.textContent = 'Video açılış · ' + item.no;
+        lbOpen.setAttribute('href', item.file);
+        lbVideo.setAttribute('src', item.file);
+        lbVideo.setAttribute('poster', posterOf(item.file));
+        lbVideo.currentTime = 0;
+        var p = lbVideo.play();
+        if (p && p.catch) p.catch(function () {});
+        lb.classList.add('open');
+        lb.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        document.getElementById('lbClose').focus();
+      }
+
+      function closeVideo() {
+        lb.classList.remove('open');
+        lb.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+        lbVideo.pause();
+        window.setTimeout(function () {
+          if (!lb.classList.contains('open')) lbVideo.removeAttribute('src');
+        }, 320);
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+      }
+
+      document.getElementById('lbClose').addEventListener('click', closeVideo);
+      document.getElementById('lbReplay').addEventListener('click', function () {
+        lbVideo.currentTime = 0;
+        var p = lbVideo.play();
+        if (p && p.catch) p.catch(function () {});
+      });
+      lb.addEventListener('click', function (e) {
+        if (e.target === lb) closeVideo();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && lb.classList.contains('open')) closeVideo();
+      });
+
+      // ---- Kod animasyonları ----
       var INTROS = [
-        { file: '01-zarf-muhur.html', no: '01', title: 'Zarf & Mum Mühür', desc: '3D zarf açılır, balmumu mühür kırılır, davetiye yükselir. En klasik karşılama.' },
+        { file: '01-zarf-muhur.html', no: '01', title: 'Zarf & Mum Mühür', desc: '3D zarf açılır, balmumu mühür kırılır, davetiye yükselir.' },
         { file: '02-kadife-perde.html', no: '02', title: 'Kadife Perde', desc: 'Püsküllü kadife perdeler aralanır, ışık huzmeleri içeri dolar.' },
         { file: '03-cift-kapi.html', no: '03', title: 'Çift Kapı', desc: 'Kemerli çift kapı içeri doğru açılır, davetiye ışıklı odada belirir.' },
         { file: '04-altin-monogram.html', no: '04', title: 'Altın Monogram', desc: 'Halkalar döner, baş harfler altın parlamayla isimlere dönüşür.' },
@@ -309,7 +760,6 @@
         { file: '07-yildiz-tozu.html', no: '07', title: 'Yıldız Tozu', desc: 'Gece gökyüzünde yıldızlar parlar, kayan yıldız ve yıldız tozu saçılır.' },
         { file: '08-muhur-damgasi.html', no: '08', title: 'Mühür Damgası', desc: 'Damga basılır, şok halkası yayılır, davetiye mühürle onaylanır.' }
       ];
-
       var THEMES = [
         { id: 'klasik', name: 'Klasik', c1: '#fbf7ef', c2: '#b08d55', c3: '#2f2620' },
         { id: 'bohem', name: 'Bohem', c1: '#f6efe6', c2: '#b8714f', c3: '#3d3129' },
@@ -322,7 +772,6 @@
         { id: 'gece-mavisi', name: 'Gece Mavisi', c1: '#0b1b2b', c2: '#7fb3d5', c3: '#e6f0f6' },
         { id: 'kina', name: 'Kına', c1: '#2b0f14', c2: '#d9a15b', c3: '#f7e6d8' }
       ];
-
       var state = { theme: 'klasik' };
       var grid = document.getElementById('grid');
       var themesEl = document.getElementById('themes');
@@ -348,17 +797,16 @@
             '<article class="card" data-id="' + it.no + '">' +
               '<div class="frame">' +
                 '<iframe src="' + it.file + '?' + params() + '" title="' + it.title + '" loading="lazy" allow="autoplay"></iframe>' +
-                '<a class="open-link" href="' + it.file + '#tema=' + state.theme + '" target="_blank" rel="noopener">Tam ekran ↗</a>' +
+                '<a class="open-link" href="' + it.file + '" target="_blank" rel="noopener">Tam ekran ↗</a>' +
               '</div>' +
               '<div class="card-body">' +
-                '<div><h2>' + it.title + '</h2><p>' + it.desc + '</p></div>' +
+                '<div><h3>' + it.title + '</h3><p>' + it.desc + '</p></div>' +
                 '<span class="num">' + it.no + '</span>' +
               '</div>' +
             '</article>'
           );
         }).join('');
 
-        // Tam ekran bağlantısı güncel isim/tarih/tema ile açılsın
         Array.prototype.forEach.call(grid.querySelectorAll('.card'), function (card, idx) {
           var link = card.querySelector('.open-link');
           link.addEventListener('click', function (e) {
@@ -413,6 +861,7 @@
         });
       });
 
+      buildVideos();
       buildThemes();
       build();
     })();
