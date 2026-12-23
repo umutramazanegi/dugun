@@ -59,6 +59,8 @@ const EMAIL_RE = /^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[^\s@<>"',;:]{2,}$/;
 /** Strips markup and control characters before a value is stored or mailed. */
 function plainText(value: unknown, max: number, multiline = false): string {
   let s = clean(value, max)
+    .replace(/<(script|style)[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/[<>]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ');
