@@ -15,7 +15,9 @@ function transport() {
       port: Number(s.smtp_port || 587),
       secure: s.smtp_secure === 'true',
       auth: { user: s.smtp_user, pass: decryptSecret(s.smtp_pass) },
-      connectionTimeout: 20000,
+      connectionTimeout: 12000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     });
   }
   if (process.env.SMTP_HOST && process.env.SMTP_USER) {
@@ -24,18 +26,37 @@ function transport() {
       port: Number(process.env.SMTP_PORT || 587),
       secure: process.env.SMTP_PORT === '465',
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-      connectionTimeout: 20000,
+      connectionTimeout: 12000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     });
   }
   return null;
 }
 
-export async function sendMail(to: string, subject: string, text: string, html?: string): Promise<MailResult> {
+export interface SendMailOptions {
+  replyTo?: string;
+}
+
+export async function sendMail(
+  to: string,
+  subject: string,
+  text: string,
+  html?: string,
+  options?: SendMailOptions,
+): Promise<MailResult> {
   const tx = transport();
   if (!tx) return { success: false, detail: 'SMTP yapılandırılmadı' };
   const s = getSiteSettings();
   try {
-    await tx.sendMail({ from: s.smtp_from || process.env.SMTP_FROM || s.smtp_user || process.env.SMTP_USER, to, subject, text, html });
+    await tx.sendMail({
+      from: s.smtp_from || process.env.SMTP_FROM || s.smtp_user || process.env.SMTP_USER,
+      to,
+      subject,
+      text,
+      html,
+      ...(options?.replyTo ? { replyTo: options.replyTo } : {}),
+    });
     return { success: true, detail: 'gönderildi' };
   } catch (error) {
     return { success: false, detail: error instanceof Error ? error.message : String(error) };

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, Crown, Heart, LogOut, RefreshCw, Settings, ShieldCheck, Trash2, Users } from 'lucide-react';
-import { api, type Me, type SuperTenant, type UpgradeRequest } from '../lib/api';
+import { BellRing, CheckCircle2, Crown, Heart, LogOut, Mail, RefreshCw, Settings, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { api, type ContactMessage, type Me, type SuperTenant, type UpgradeRequest } from '../lib/api';
 import { navigate } from '../lib/router';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea, cn } from '../components/ui';
 import { PLANS, PLAN_ORDER, type PlanId } from '../shared/plans';
@@ -39,8 +39,9 @@ export function SuperAdmin() {
   const [tenants, setTenants] = useState<SuperTenant[]>([]);
   const [requests, setRequests] = useState<UpgradeRequest[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [stats, setStats] = useState<{ tenants: number; events: number; rsvp: number; media: number; pendingRequests: number; orders: number } | null>(null);
-  const [tab, setTab] = useState<'tenants' | 'requests' | 'orders' | 'site'>('tenants');
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
+  const [stats, setStats] = useState<{ tenants: number; events: number; rsvp: number; media: number; pendingRequests: number; orders: number; messages?: number } | null>(null);
+  const [tab, setTab] = useState<'tenants' | 'requests' | 'orders' | 'messages' | 'site'>('tenants');
   const [licenseModal, setLicenseModal] = useState<SuperTenant | null>(null);
   const [extraModal, setExtraModal] = useState<SuperTenant | null>(null);
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -54,18 +55,20 @@ export function SuperAdmin() {
       const meRes = await api.get<Me>('/auth/me');
       if (meRes.user.role !== 'super_admin') { navigate('/login'); return; }
       setMe(meRes);
-      const [t, s, cfg, r, o] = await Promise.all([
+      const [t, s, cfg, r, o, m] = await Promise.all([
         api.get<SuperTenant[]>('/super/tenants'),
         api.get<typeof stats>('/super/stats'),
         api.get<Record<string, string>>('/super/site-settings'),
         api.get<UpgradeRequest[]>('/super/requests').catch(() => []),
         api.get<Order[]>('/super/orders').catch(() => []),
+        api.get<ContactMessage[]>('/super/contact-messages').catch(() => []),
       ]);
       setTenants(t);
       setStats(s);
       setSettings(cfg);
       setRequests(r);
       setOrders(o);
+      setContactMessages(m);
     } catch { navigate('/login'); } finally { setLoading(false); }
   };
 
@@ -110,6 +113,13 @@ export function SuperAdmin() {
     await load();
   };
 
+  const updateMessage = async (id: string, status: string) => {
+    try {
+      await api.put(`/super/contact-messages/${id}`, { status });
+      await load();
+    } catch (e) { notify((e as Error).message); }
+  };
+
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-ink text-sm text-ivory/60">Yükleniyor…</div>;
 
   return (
@@ -130,7 +140,7 @@ export function SuperAdmin() {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-6">
-        <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
           {[
             { l: 'Kiracı', v: stats?.tenants ?? 0, i: Users },
             { l: 'Davetiye', v: stats?.events ?? 0, i: Heart },
@@ -138,6 +148,7 @@ export function SuperAdmin() {
             { l: 'Medya', v: stats?.media ?? 0, i: RefreshCw },
             { l: 'Talep', v: stats?.pendingRequests ?? 0, i: BellRing },
             { l: 'Sipariş', v: stats?.orders ?? 0, i: Crown },
+            { l: 'Mesaj', v: stats?.messages ?? 0, i: Mail },
           ].map((x) => (
             <div key={x.l} className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
               <div className="flex items-center justify-between">
@@ -151,11 +162,12 @@ export function SuperAdmin() {
           ))}
         </div>
 
-        <div className="mb-4 flex gap-1 rounded-xl bg-white/[0.04] p-1">
+        <div className="mb-4 flex flex-wrap gap-1 rounded-xl bg-white/[0.04] p-1">
           {([
             ['tenants', 'Kiracılar'],
             ['requests', `Talepler${stats?.pendingRequests ? ` (${stats.pendingRequests})` : ''}`],
             ['orders', `Siparişler${stats?.orders ? ` (${stats.orders})` : ''}`],
+            ['messages', `Mesajlar${stats?.messages ? ` (${stats.messages})` : ''}`],
             ['site', 'Site ayarları'],
           ] as const).map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className={cn('rounded-lg px-3 py-1.5 text-[11px] font-semibold transition', tab === id ? 'bg-ivory text-ink' : 'text-ivory/70 hover:text-ivory')}>
@@ -249,6 +261,61 @@ export function SuperAdmin() {
                     <td className="px-4 py-3">
                       <select value={o.status} onChange={(e) => updateOrder(o.id, e.target.value)} className="rounded-lg bg-white/10 px-2 py-1 text-[11px] text-ivory">
                         <option value="new">yeni</option><option value="contacted">iletişimde</option><option value="closed">kapandı</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'messages' && (
+          <div className="overflow-x-auto rounded-2xl border border-white/10">
+            <table className="w-full min-w-[980px] text-left text-[13px]">
+              <thead className="bg-white/[0.04] text-[10px] uppercase tracking-[0.14em] text-ivory/50">
+                <tr>
+                  <th className="px-4 py-3">Gönderen</th>
+                  <th className="px-4 py-3">Konu</th>
+                  <th className="px-4 py-3">Mesaj</th>
+                  <th className="px-4 py-3">Tarih / IP</th>
+                  <th className="px-4 py-3">E-posta</th>
+                  <th className="px-4 py-3">Durum</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {contactMessages.length === 0 && (
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-ivory/50">Henüz iletişim mesajı yok.</td></tr>
+                )}
+                {contactMessages.map((m) => (
+                  <tr key={m.id} className="align-top hover:bg-white/[0.03]">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold">{m.name || '—'}</p>
+                      {m.email && <a href={`mailto:${m.email}`} className="block text-[11px] text-gold-soft hover:underline">{m.email}</a>}
+                      {m.phone && <p className="text-[11px] text-ivory/50">{m.phone}</p>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone="gold">{m.subject || 'genel-bilgi'}</Badge>
+                    </td>
+                    <td className="max-w-[340px] whitespace-pre-wrap break-words px-4 py-3 text-[12px] leading-relaxed text-ivory/80">{m.message || '—'}</td>
+                    <td className="px-4 py-3 text-[11px] text-ivory/50">
+                      {new Date(m.created_at).toLocaleString('tr-TR')}
+                      {m.ip && <span className="mt-0.5 block text-[10px] text-ivory/35">{m.ip}</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={m.mail_status === 'sent' ? 'green' : m.mail_status === 'failed' ? 'rose' : 'sand'}>
+                        {m.mail_status === 'sent' ? 'gönderildi' : m.mail_status === 'failed' ? 'iletilemedi' : 'bekliyor'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={m.status || 'new'}
+                        onChange={(e) => updateMessage(m.id, e.target.value)}
+                        className="rounded-lg bg-white/10 px-2 py-1 text-[11px] text-ivory"
+                      >
+                        <option value="new">yeni</option>
+                        <option value="read">okundu</option>
+                        <option value="replied">yanıtlandı</option>
                       </select>
                     </td>
                   </tr>

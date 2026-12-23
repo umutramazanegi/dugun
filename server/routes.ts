@@ -47,6 +47,34 @@ type Authed = Request & { session: SessionPayload };
 
 const fail = (res: Response, status: number, error: string, code?: string) => res.status(status).json({ error, code });
 
+const CONTACT_SUBJECTS: Record<string, string> = {
+  'genel-bilgi': 'Genel Bilgi',
+  'paket-lisans': 'Paket & Lisans',
+  'teknik-destek': 'Teknik Destek',
+  'oneri': 'Öneri',
+};
+
+const EMAIL_RE = /^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[^\s@<>"',;:]{2,}$/;
+
+/** Strips markup and control characters before a value is stored or mailed. */
+function plainText(value: unknown, max: number, multiline = false): string {
+  let s = clean(value, max)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ');
+  s = multiline ? s.replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ');
+  return s.trim();
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function requireAuth(req: Request, res: Response, next: NextFunction) {
   const session = readSession(req);
   if (!session) return fail(res, 401, 'Giriş yapmanız gerekiyor.');
@@ -336,21 +364,126 @@ export function registerRoutes(app: Express): void {
     );
   });
 
-  app.post('/api/public/contact', async (req, res) => {
-    if (!rateLimit(`contact:${clientIp(req)}`, 5, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
-    if (!(await checkCaptcha(req))) return fail(res, 400, 'Güvenlik doğrulaması hatalı.');
-    if (req.body?.kvkk !== true) return fail(res, 400, 'KVKK Aydınlatma Metni\'ni okuduğunuzu bildirmeniz gereklidir.');
+  const contactHandler = async (req: Request, res: Response) => {
+    const ip = clientIp(req);
+    if (!rateLimit(`contact:${ip}`, 5, 10 * 60 * 1000)) {
+      return fail(res, 429, 'Çok fazla mesaj gönderdiniz. Lütfen birkaç dakika sonra tekrar deneyin.');
+    }
+    // Honeypot: bots that fill the hidden field get a harmless success, nothing is stored.
+    if (clean(req.body?.website, 100)) {
+      return res.json({ success: true, mailed: false, message: 'Mesajınız bize ulaştı.' });
+    }
+    if (!(await checkCaptcha(req))) {
+      return fail(res, 400, 'Güvenlik doğrulaması hatalı veya süresi doldu. Lütfen kodu yenileyip tekrar deneyin.');
+    }
+    if (req.body?.kvkk !== true) {
+      return fail(res, 400, 'KVKK Aydınlatma Metni\'ni okuduğunuzu bildirmeniz gereklidir.');
+    }
+
+    const name = plainText(req.body?.name, 120);
+    const email = plainText(req.body?.email, 160).toLowerCase();
+    const phone = plainText(req.body?.phone, 40);
+    const subjectKey = req.body?.subject ? String(req.body.subject) : 'genel-bilgi';
+    const subjectLabel = CONTACT_SUBJECTS[subjectKey];
+    const message = plainText(req.body?.message, 4000, true);
+
+    if (name.length < 2) return fail(res, 400, 'Lütfen adınızı ve soyadınızı yazın.');
+    if (!EMAIL_RE.test(email) || email.length > 160) return fail(res, 400, 'Geçerli bir e-posta adresi girin.');
+    if (phone && (!/^[0-9+()\s.-]{7,25}$/.test(phone) || phone.replace(/\D/g, '').length < 7)) {
+      return fail(res, 400, 'Telefon numarasını kontrol edin.');
+    }
+    if (!subjectLabel) return fail(res, 400, 'Lütfen bir konu seçin.');
+    if (message.length < 10) return fail(res, 400, 'Lütfen mesajınızı en az 10 karakter yazın.');
+
+    const db = getDb();
+    const id = uuid();
+    const now = nowIso();
+    const settings = getSiteSettings();
+    const recipient = EMAIL_RE.test(settings.support_email || '') ? settings.support_email : 'info@polimersoft.com';
     const marketing = req.body?.marketing === true;
-    getDb()
-      .prepare('INSERT INTO contact_messages (id,name,email,message,ip,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(uuid(), clean(req.body?.name, 120), clean(req.body?.email, 160), clean(req.body?.message, 3000), clientIp(req), nowIso(), marketing ? 1 : 0, nowIso(), 'website_contact_form', clientIp(req), crypto.randomBytes(16).toString('hex'));
-    void sendMail(
-      'info@polimersoft.com',
-      'Iletisim Formu — ' + clean(req.body?.name, 120),
-      'Ad: ' + clean(req.body?.name, 120) + '\nE-posta: ' + clean(req.body?.email, 160) + '\n\n' + clean(req.body?.message, 3000)
-    ).catch(() => {});
-    res.json({ success: true });
-  });
+
+    try {
+      db.prepare(
+        `INSERT INTO contact_messages
+          (id,name,email,phone,subject,message,status,ip,mail_status,user_agent,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        id, name, email, phone, subjectKey, message, 'new', ip, 'pending',
+        clean(req.headers['user-agent'], 300), now, marketing ? 1 : 0, now, 'website_contact_form', ip,
+        crypto.randomBytes(16).toString('hex'),
+      );
+    } catch (error) {
+      console.error('[contact] db save failed', error);
+      return fail(res, 500, 'Mesajınız şu anda kaydedilemedi. Lütfen biraz sonra tekrar deneyin veya info@polimersoft.com adresine yazın.');
+    }
+
+    const dateLabel = new Date(now).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+    const subjectLine = `[İletişim] ${subjectLabel} — ${name}`;
+    const textLines = [
+      `Ad Soyad: ${name}`,
+      `E-posta: ${email}`,
+      `Telefon: ${phone || '—'}`,
+      `Konu: ${subjectLabel}`,
+      '',
+      'Mesaj:',
+      message,
+      '',
+      `Tarih: ${dateLabel}`,
+      `IP: ${ip}`,
+    ];
+    const safe = {
+      name: escapeHtml(name),
+      email: escapeHtml(email),
+      phone: escapeHtml(phone || '—'),
+      subject: escapeHtml(subjectLabel),
+      message: escapeHtml(message).replace(/\n/g, '<br>'),
+      date: escapeHtml(dateLabel),
+      ip: escapeHtml(ip),
+    };
+    const html = mailShell(
+      escapeHtml(subjectLine),
+      `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:18px">
+        <tr><td style="padding:4px 0;color:#8a7a6b;width:96px;vertical-align:top">Ad Soyad</td><td style="padding:4px 0;font-weight:600;color:#221c17">${safe.name}</td></tr>
+        <tr><td style="padding:4px 0;color:#8a7a6b;vertical-align:top">E-posta</td><td style="padding:4px 0"><a href="mailto:${safe.email}" style="color:#8a6a3d">${safe.email}</a></td></tr>
+        <tr><td style="padding:4px 0;color:#8a7a6b;vertical-align:top">Telefon</td><td style="padding:4px 0">${safe.phone}</td></tr>
+        <tr><td style="padding:4px 0;color:#8a7a6b;vertical-align:top">Konu</td><td style="padding:4px 0">${safe.subject}</td></tr>
+      </table>
+      <div style="border-left:3px solid #c2a173;padding:2px 0 2px 14px;font-size:15px;line-height:1.7;color:#2f2620">${safe.message}</div>
+      <p style="margin:22px 0 0;font-size:12px;color:#a89a8b">${safe.date} · IP: ${safe.ip}</p>`,
+    );
+
+    let mail;
+    try {
+      mail = await sendMail(recipient, subjectLine, textLines.join('\n'), html, { replyTo: email });
+    } catch (error) {
+      mail = { success: false, detail: error instanceof Error ? error.message : String(error) };
+    }
+
+    try {
+      db.prepare('UPDATE contact_messages SET mail_status = ?, mail_error = ? WHERE id = ?')
+        .run(mail.success ? 'sent' : 'failed', mail.success ? null : mail.detail.slice(0, 400), id);
+    } catch (error) {
+      console.error('[contact] mail status update failed', error);
+    }
+
+    if (mail.success) {
+      return res.json({
+        success: true,
+        mailed: true,
+        message: 'Mesajınız kaydedildi ve ekibimize iletildi. Genellikle aynı iş günü içinde dönüş yapıyoruz.',
+      });
+    }
+    console.error('[contact] mail delivery failed:', mail.detail);
+    return res.json({
+      success: true,
+      mailed: false,
+      message: 'Mesajınız kaydedildi; e-posta bildirimi şu anda iletilemedi. Ekibimiz mesajınızı panelden görecek ve en kısa sürede dönecek.',
+    });
+  };
+
+  app.post('/api/contact', contactHandler);
+  // Legacy path kept for older clients; behaves exactly like /api/contact.
+  app.post('/api/public/contact', contactHandler);
 
   app.post('/api/public/order', (req, res) => {
     if (!rateLimit(`order:${clientIp(req)}`, 6, 10 * 60 * 1000)) return fail(res, 429, 'Çok fazla istek.');
@@ -882,6 +1015,7 @@ export function registerRoutes(app: Express): void {
       media: counts('SELECT COUNT(*) AS c FROM memories'),
       pendingRequests: counts("SELECT COUNT(*) AS c FROM upgrade_requests WHERE status='pending'"),
       orders: counts("SELECT COUNT(*) AS c FROM orders WHERE status='new'"),
+      messages: counts("SELECT COUNT(*) AS c FROM contact_messages WHERE status='new'"),
     });
   });
 
@@ -979,6 +1113,18 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/super/orders', requireSuper, (_req, res) => {
     res.json(db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 200').all());
+  });
+
+  app.get('/api/super/contact-messages', requireSuper, (_req, res) => {
+    res.json(db.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 300').all());
+  });
+
+  app.put('/api/super/contact-messages/:id', requireSuper, (req, res) => {
+    const status = ['new', 'read', 'replied'].includes(String(req.body?.status)) ? String(req.body.status) : null;
+    if (!status) return fail(res, 400, 'Geçersiz durum.');
+    const info = db.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').run(status, req.params.id);
+    if (!info.changes) return fail(res, 404, 'Mesaj bulunamadı.');
+    res.json({ success: true });
   });
 
   app.put('/api/super/orders/:id', requireSuper, (req, res) => {

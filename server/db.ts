@@ -194,8 +194,14 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   id TEXT PRIMARY KEY,
   name TEXT,
   email TEXT,
+  phone TEXT,
+  subject TEXT,
   message TEXT,
+  status TEXT NOT NULL DEFAULT 'new',
   ip TEXT,
+  mail_status TEXT,
+  mail_error TEXT,
+  user_agent TEXT,
   created_at TEXT NOT NULL
 );
 `;
@@ -263,6 +269,12 @@ function migrate(database: DB): void {
   ensure('users', 'consent_ip', 'consent_ip TEXT');
   ensure('users', 'unsubscribe_token', 'unsubscribe_token TEXT');
   ensure('users', 'unsubscribed_at', 'unsubscribed_at TEXT');
+  ensure('contact_messages', 'phone', 'phone TEXT');
+  ensure('contact_messages', 'subject', 'subject TEXT');
+  ensure('contact_messages', 'status', "status TEXT NOT NULL DEFAULT 'new'");
+  ensure('contact_messages', 'mail_status', 'mail_status TEXT');
+  ensure('contact_messages', 'mail_error', 'mail_error TEXT');
+  ensure('contact_messages', 'user_agent', 'user_agent TEXT');
   ensure('contact_messages', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
   ensure('contact_messages', 'consent_at', 'consent_at TEXT');
   ensure('contact_messages', 'consent_source', 'consent_source TEXT');

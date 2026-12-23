@@ -137,7 +137,7 @@ export function Captcha({ onChange, resetSignal = 0 }: { onChange: (value: Captc
     return (
       <div>
         {label}
-        <div ref={boxRef} className="cf-turnstile" />
+        <div ref={boxRef} className="cf-turnstile max-w-full overflow-hidden" />
       </div>
     );
   }
@@ -145,7 +145,7 @@ export function Captcha({ onChange, resetSignal = 0 }: { onChange: (value: Captc
   return (
     <div>
       {label}
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         <div className="overflow-hidden rounded-xl border border-sand" dangerouslySetInnerHTML={{ __html: svg }} aria-hidden="true" />
         <button type="button" onClick={refreshSvg} className="rounded-full p-2 text-muted hover:bg-cream" title="Yenile" aria-label="Kodu yenile">↻</button>
         <Input

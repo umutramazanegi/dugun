@@ -106,6 +106,20 @@ export interface UpgradeRequest {
   current_plan?: string | null;
 }
 
+export interface ContactMessage {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  subject: string | null;
+  message: string | null;
+  status: string | null;
+  ip: string | null;
+  mail_status: string | null;
+  mail_error: string | null;
+  created_at: string;
+}
+
 export interface PublicSite {
   brand_name: string;
   whatsapp_number: string;
