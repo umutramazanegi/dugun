@@ -1,0 +1,421 @@
+﻿<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Polimersoft · Açılış Animasyonları</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%23b08d55%27%3E%3Cpath d=%27M12 21s-7.5-4.6-9.7-9.1C.8 8.6 2.6 5 6 5c2 0 3.4 1.1 4.2 2.3h3.6C14.6 6.1 16 5 18 5c3.4 0 5.2 3.6 3.7 6.9C19.5 16.4 12 21 12 21z%27/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ivory: #fbf8f3;
+      --cream: #f6efe6;
+      --sand: #ece1d2;
+      --gold: #c2a173;
+      --ink: #221c17;
+      --ink-soft: #4a3f36;
+      --muted: #8a7a6b;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 0%, #f4eadc 0%, transparent 70%),
+        var(--ivory);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+    header.top {
+      padding: 44px 0 18px;
+      text-align: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 7px 15px;
+      border-radius: 999px;
+      border: 1px solid rgba(194, 161, 115, 0.45);
+      background: rgba(255, 255, 255, 0.7);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #8a6a3d;
+      backdrop-filter: blur(8px);
+    }
+    h1 {
+      margin: 18px 0 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: clamp(34px, 5.4vw, 56px);
+      font-weight: 300;
+      line-height: 1.06;
+      letter-spacing: -0.01em;
+    }
+    h1 em { font-style: italic; color: #8a6a3d; }
+    .lead {
+      max-width: 640px;
+      margin: 14px auto 0;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--ink-soft);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 14px;
+      margin: 30px auto 0;
+      padding: 18px;
+      max-width: 980px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      background: rgba(255, 255, 255, 0.62);
+      box-shadow: 0 24px 60px -40px rgba(34, 28, 23, 0.45);
+      backdrop-filter: blur(16px);
+      text-align: left;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 170px; min-width: 0; }
+    .field label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .field input {
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--sand);
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .field input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(194, 161, 115, 0.2); }
+    .themes { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; justify-content: center; padding-top: 2px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--sand);
+      background: #fff;
+      color: var(--ink-soft);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .chip i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.12); flex: none; }
+    .chip:hover { border-color: var(--gold); color: var(--ink); }
+    .chip.active { background: var(--ink); border-color: var(--ink); color: #fbf8f3; }
+    .chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 18px;
+      margin: 16px 0 0;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .meta-row span { display: inline-flex; align-items: center; gap: 6px; }
+    .meta-row b { color: var(--ink-soft); font-weight: 600; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 22px;
+      padding: 30px 0 50px;
+    }
+    @media (max-width: 1080px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 820px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+    @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .toolbar { padding: 14px; } }
+
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border-radius: 26px;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 26px 60px -42px rgba(34, 28, 23, 0.55);
+      backdrop-filter: blur(14px);
+      overflow: hidden;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s, border-color 0.35s;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 36px 70px -40px rgba(34, 28, 23, 0.55);
+    }
+    .card.done { border-color: rgba(194, 161, 115, 0.7); }
+    .frame {
+      position: relative;
+      aspect-ratio: 9 / 15.5;
+      background: var(--cream);
+      border-bottom: 1px solid var(--sand);
+    }
+    .frame iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .card-body {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px 16px;
+    }
+    .card-body h2 {
+      margin: 0;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+    .card-body p {
+      margin: 3px 0 0;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .num {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--sand);
+      background: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #8a6a3d;
+    }
+    .open-link {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 5;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      color: var(--ink-soft);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-decoration: none;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 16px -8px rgba(34, 28, 23, 0.4);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .frame:hover .open-link, .open-link:focus-visible { opacity: 1; }
+    .open-link:hover { color: var(--ink); }
+
+    footer.bottom {
+      padding: 28px 0 46px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--sand);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <p class="eyebrow">Polimersoft · Dijital Davetiye</p>
+      <h1>Açılış <em>animasyonları</em></h1>
+      <p class="lead">
+        Davetiye açılmadan önce misafiri karşılayan sekiz özgün sahne. Hepsi tema renkleriyle çalışır,
+        mobilde taşmaz ve “Yeniden” düğmesiyle tekrar oynatılabilir. Bir karta tıklayıp “Aç” düğmesine basarak deneyin.
+      </p>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="f-couple">Çift adı</label>
+          <input id="f-couple" type="text" value="Ayşe & Umut" maxlength="40" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="f-date">Tarih</label>
+          <input id="f-date" type="text" value="15 Eylül 2026" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="f-time">Saat</label>
+          <input id="f-time" type="text" value="19:30" maxlength="12" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="f-guest">Misafir (opsiyonel)</label>
+          <input id="f-guest" type="text" value="Ahmet Bey" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="themes" id="themes" role="group" aria-label="Tema seçimi"></div>
+      </div>
+
+      <div class="meta-row">
+        <span><b>8</b> açılış</span>
+        <span><b>10</b> tema paleti</span>
+        <span>Dokunmatik uyumlu</span>
+        <span>Hareket azaltma desteği</span>
+        <span>Tek dosya · bağımlılık yok</span>
+      </div>
+    </header>
+
+    <main class="grid" id="grid"></main>
+
+    <footer class="bottom">
+      Polimersoft · Gaziosmanpaşa, İstanbul · info@polimersoft.com — Bu sahneler Polimersoft için özgün olarak üretilmiştir.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var INTROS = [
+        { file: '01-zarf-muhur.html', no: '01', title: 'Zarf & Mum Mühür', desc: '3D zarf açılır, balmumu mühür kırılır, davetiye yükselir. En klasik karşılama.' },
+        { file: '02-kadife-perde.html', no: '02', title: 'Kadife Perde', desc: 'Püsküllü kadife perdeler aralanır, ışık huzmeleri içeri dolar.' },
+        { file: '03-cift-kapi.html', no: '03', title: 'Çift Kapı', desc: 'Kemerli çift kapı içeri doğru açılır, davetiye ışıklı odada belirir.' },
+        { file: '04-altin-monogram.html', no: '04', title: 'Altın Monogram', desc: 'Halkalar döner, baş harfler altın parlamayla isimlere dönüşür.' },
+        { file: '05-cicek-bahcesi.html', no: '05', title: 'Çiçek Bahçesi', desc: 'Çelenk çiçekleri açılır, yapraklar süzülür, isimler ortada belirir.' },
+        { file: '06-ipek-kurdele.html', no: '06', title: 'İpek Kurdele', desc: 'Fiyonk çözülür, kurdeleler kayar, bağlı davetiye açığa çıkar.' },
+        { file: '07-yildiz-tozu.html', no: '07', title: 'Yıldız Tozu', desc: 'Gece gökyüzünde yıldızlar parlar, kayan yıldız ve yıldız tozu saçılır.' },
+        { file: '08-muhur-damgasi.html', no: '08', title: 'Mühür Damgası', desc: 'Damga basılır, şok halkası yayılır, davetiye mühürle onaylanır.' }
+      ];
+
+      var THEMES = [
+        { id: 'klasik', name: 'Klasik', c1: '#fbf7ef', c2: '#b08d55', c3: '#2f2620' },
+        { id: 'bohem', name: 'Bohem', c1: '#f6efe6', c2: '#b8714f', c3: '#3d3129' },
+        { id: 'minimal', name: 'Minimal', c1: '#ffffff', c2: '#111827', c3: '#6b7280' },
+        { id: 'altin-varak', name: 'Altın Varak', c1: '#14110f', c2: '#d4af37', c3: '#f5e6c8' },
+        { id: 'cicekli', name: 'Çiçekli', c1: '#fdf5f6', c2: '#c4736f', c3: '#4a2f36' },
+        { id: 'modern', name: 'Modern', c1: '#0f172a', c2: '#8fb8e8', c3: '#e9eef6' },
+        { id: 'romantik', name: 'Romantik', c1: '#fff8f2', c2: '#e0a173', c3: '#4b372c' },
+        { id: 'zeytin', name: 'Zeytin', c1: '#f5f4ec', c2: '#6b7f4b', c3: '#33392b' },
+        { id: 'gece-mavisi', name: 'Gece Mavisi', c1: '#0b1b2b', c2: '#7fb3d5', c3: '#e6f0f6' },
+        { id: 'kina', name: 'Kına', c1: '#2b0f14', c2: '#d9a15b', c3: '#f7e6d8' }
+      ];
+
+      var state = { theme: 'klasik' };
+      var grid = document.getElementById('grid');
+      var themesEl = document.getElementById('themes');
+
+      function params(extra) {
+        var p = new URLSearchParams();
+        var couple = document.getElementById('f-couple').value.trim();
+        var date = document.getElementById('f-date').value.trim();
+        var time = document.getElementById('f-time').value.trim();
+        var guest = document.getElementById('f-guest').value.trim();
+        if (couple) p.set('isim', couple);
+        if (date) p.set('tarih', date);
+        if (time) p.set('saat', time);
+        if (guest) p.set('misafir', guest);
+        if (state.theme) p.set('tema', state.theme);
+        if (extra) Object.keys(extra).forEach(function (k) { p.set(k, extra[k]); });
+        return p.toString();
+      }
+
+      function build() {
+        grid.innerHTML = INTROS.map(function (it) {
+          return (
+            '<article class="card" data-id="' + it.no + '">' +
+              '<div class="frame">' +
+                '<iframe src="' + it.file + '?' + params() + '" title="' + it.title + '" loading="lazy" allow="autoplay"></iframe>' +
+                '<a class="open-link" href="' + it.file + '#tema=' + state.theme + '" target="_blank" rel="noopener">Tam ekran ↗</a>' +
+              '</div>' +
+              '<div class="card-body">' +
+                '<div><h2>' + it.title + '</h2><p>' + it.desc + '</p></div>' +
+                '<span class="num">' + it.no + '</span>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+
+        // Tam ekran bağlantısı güncel isim/tarih/tema ile açılsın
+        Array.prototype.forEach.call(grid.querySelectorAll('.card'), function (card, idx) {
+          var link = card.querySelector('.open-link');
+          link.addEventListener('click', function (e) {
+            e.preventDefault();
+            window.open(INTROS[idx].file + '?' + params(), '_blank', 'noopener');
+          });
+        });
+      }
+
+      function buildThemes() {
+        themesEl.innerHTML = THEMES.map(function (t) {
+          var sw = 'background:linear-gradient(135deg,' + t.c1 + ' 0%,' + t.c1 + ' 38%,' + t.c2 + ' 38%,' + t.c2 + ' 100%)';
+          return '<button type="button" class="chip' + (t.id === state.theme ? ' active' : '') + '" data-theme="' + t.id + '">' +
+            '<i style="' + sw + '"></i>' + t.name + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(themesEl.querySelectorAll('.chip'), function (btn) {
+          btn.addEventListener('click', function () {
+            state.theme = btn.getAttribute('data-theme');
+            Array.prototype.forEach.call(themesEl.querySelectorAll('.chip'), function (b) {
+              b.classList.toggle('active', b === btn);
+            });
+            refresh();
+          });
+        });
+      }
+
+      function refresh() {
+        Array.prototype.forEach.call(grid.querySelectorAll('.card'), function (card) {
+          var frame = card.querySelector('.frame');
+          var iframe = frame.querySelector('iframe');
+          var src = iframe.getAttribute('src').split('?')[0] + '?' + params();
+          iframe.setAttribute('src', src);
+          card.classList.remove('done');
+        });
+      }
+
+      ['f-couple', 'f-date', 'f-time', 'f-guest'].forEach(function (id) {
+        var input = document.getElementById(id);
+        var timer = null;
+        input.addEventListener('input', function () {
+          clearTimeout(timer);
+          timer = setTimeout(refresh, 650);
+        });
+      });
+
+      window.addEventListener('message', function (e) {
+        if (!e.data || e.data.type !== 'intro:complete') return;
+        var cards = grid.querySelectorAll('.card');
+        Array.prototype.forEach.call(cards, function (card) {
+          var iframe = card.querySelector('iframe');
+          if (iframe && iframe.contentWindow === e.source) card.classList.add('done');
+        });
+      });
+
+      buildThemes();
+      build();
+    })();
+  </script>
+</body>
+</html>

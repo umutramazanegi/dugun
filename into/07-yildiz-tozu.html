@@ -1,0 +1,424 @@
+﻿<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Açılış · Yıldız Tozu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%23b08d55%27%3E%3Cpath d=%27M12 21s-7.5-4.6-9.7-9.1C.8 8.6 2.6 5 6 5c2 0 3.4 1.1 4.2 2.3h3.6C14.6 6.1 16 5 18 5c3.4 0 5.2 3.6 3.7 6.9C19.5 16.4 12 21 12 21z%27/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="intro-base.css" />
+  <style>
+    .intro {
+      display: grid;
+      place-items: center;
+      color: var(--night-ink);
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 30%, var(--night-glow, rgba(127, 179, 213, 0.22)) 0%, transparent 62%),
+        radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--star) 16%, var(--night)) 0%, transparent 58%),
+        linear-gradient(180deg, var(--night) 0%, var(--night-2, var(--night)) 100%);
+    }
+
+    .sky,
+    .comets,
+    .motes {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .sky { z-index: 1; }
+    .comets { z-index: 2; }
+    .motes { z-index: 8; }
+
+    .star {
+      position: absolute;
+      border-radius: 50%;
+      background: var(--star);
+      opacity: 0.2;
+      animation: twinkle var(--td, 3s) ease-in-out var(--tl, 0s) infinite;
+      transition: transform 2.4s var(--ease-soft), opacity 1.6s ease;
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.15; transform: scale(0.8); }
+      50% { opacity: 0.95; transform: scale(1.1); }
+    }
+    .star.big {
+      border-radius: 0;
+      background: none;
+      color: var(--star);
+      filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.9));
+    }
+    .star.big svg { display: block; width: 100%; height: 100%; animation: twinkle var(--td, 4s) ease-in-out var(--tl, 0s) infinite; }
+    .intro.is-open .star { opacity: 0.55; }
+    .intro.is-open .star.big { transform: scale(1.18); }
+
+    .moon {
+      position: absolute;
+      top: 11%;
+      right: 13%;
+      width: clamp(46px, 8vmin, 72px);
+      height: clamp(46px, 8vmin, 72px);
+      border-radius: 50%;
+      box-shadow: inset calc(clamp(46px, 8vmin, 72px) * -0.26) calc(clamp(46px, 8vmin, 72px) * 0.14) 0 0 #f4e8cf;
+      transform: rotate(-18deg);
+      opacity: 0.85;
+      filter: drop-shadow(0 0 18px rgba(244, 232, 207, 0.35));
+      z-index: 2;
+      transition: transform 2.4s var(--ease-soft), opacity 1.6s ease;
+    }
+    .intro.is-open .moon { transform: rotate(-8deg) translate(10px, -8px); opacity: 0.95; }
+
+    .comet {
+      position: absolute;
+      top: var(--ct, 22%);
+      left: var(--cl, 70%);
+      width: 170px;
+      height: 1.5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #fff 70%, var(--star));
+      opacity: 0;
+      transform-origin: right center;
+      transform: rotate(-142deg) translateX(0);
+      filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.8));
+    }
+    .intro.is-open .comet {
+      animation: shoot var(--cd, 1.4s) cubic-bezier(0.3, 0, 0.4, 1) var(--cl2, 0.8s) 1;
+    }
+    @keyframes shoot {
+      0% { opacity: 0; transform: rotate(-142deg) translateX(0) scaleX(0.4); }
+      15% { opacity: 1; }
+      70% { opacity: 0.9; }
+      100% { opacity: 0; transform: rotate(-142deg) translateX(-62vw) scaleX(1); }
+    }
+
+    .brand {
+      position: absolute;
+      top: clamp(18px, 3.4vh, 30px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: var(--night-muted);
+      opacity: 0.85;
+    }
+
+    .content {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 10vh 6vw 12vh;
+      text-align: center;
+    }
+
+    .crest {
+      position: relative;
+      width: min(58vw, 270px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      transition: transform 1.6s var(--ease-soft) 0.15s;
+      will-change: transform;
+    }
+    .intro.is-open .crest { transform: translateY(-1.5vh) scale(0.8); }
+    .intro.is-done .crest { transition-delay: 0s; }
+
+    .orbit {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .orb-ring {
+      fill: none;
+      stroke: var(--star);
+      vector-effect: non-scaling-stroke;
+      transform-origin: 150px 150px;
+      transition: transform 2.6s var(--ease-soft) 0.1s, opacity 1.6s ease 0.9s;
+    }
+    .orb-ring.a { stroke-width: 1; stroke-dasharray: 1 6; stroke-linecap: round; opacity: 0.75; }
+    .orb-ring.b { stroke-width: 0.8; opacity: 0.35; }
+    .orb-ring.c { stroke-width: 1.4; stroke-dasharray: 40 260; stroke-linecap: round; opacity: 0.8; }
+    .intro.is-open .orb-ring.a { transform: rotate(80deg) scale(1.1); opacity: 0.45; }
+    .intro.is-open .orb-ring.b { transform: rotate(-50deg) scale(1.22); opacity: 0.18; }
+    .intro.is-open .orb-ring.c { transform: rotate(160deg) scale(1.06); opacity: 0.5; }
+    .intro.is-done .orb-ring { transition-delay: 0s; }
+
+    .monogram {
+      position: relative;
+      font-family: var(--font-display);
+      font-size: clamp(62px, 16vmin, 98px);
+      font-weight: 500;
+      line-height: 1;
+      color: var(--night-ink);
+      text-shadow: 0 0 26px rgba(var(--accent-rgb), 0.45), 0 4px 18px rgba(0, 0, 0, 0.45);
+      transition: transform 1.4s var(--ease-back) 0.2s;
+    }
+    .intro.is-open .monogram { transform: scale(1.04); }
+    .monogram .amp { font-style: italic; font-weight: 300; color: var(--star); margin: 0 0.04em; }
+
+    .cover-label {
+      margin-top: clamp(8px, 2vh, 16px);
+      transition: opacity 0.7s ease 0.3s, transform 0.9s var(--ease-out) 0.3s;
+    }
+    .intro.is-open .cover-label { opacity: 0; transform: translateY(-8px); }
+
+    .details {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(7px, 1.6vh, 12px);
+      min-height: clamp(116px, 22vh, 168px);
+      margin-top: clamp(4px, 1.5vh, 12px);
+    }
+    .d-type,
+    .d-names,
+    .d-rule,
+    .d-date,
+    .d-guest {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.95s ease, transform 1.1s var(--ease-out);
+    }
+    .d-type { transition-delay: 1.05s; }
+    .d-names { transition-delay: 1.22s; }
+    .d-rule { transition-delay: 1.42s; }
+    .d-date { transition-delay: 1.55s; }
+    .d-guest { transition-delay: 1.72s; }
+    .intro.is-open .d-type,
+    .intro.is-open .d-names,
+    .intro.is-open .d-rule,
+    .intro.is-open .d-date,
+    .intro.is-open .d-guest {
+      opacity: 1;
+      transform: none;
+    }
+    .intro.is-done .d-type,
+    .intro.is-done .d-names,
+    .intro.is-done .d-rule,
+    .intro.is-done .d-date,
+    .intro.is-done .d-guest { transition-delay: 0s; }
+
+    .d-type { color: var(--star); }
+    .d-names {
+      font-size: clamp(34px, 8.6vmin, 56px);
+      line-height: 1.04;
+      color: var(--night-ink);
+    }
+    .d-names .amp { color: var(--star); }
+    .d-rule {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--star);
+    }
+    .d-rule::before,
+    .d-rule::after {
+      content: "";
+      width: clamp(34px, 10vw, 58px);
+      height: 1px;
+      background: currentColor;
+      opacity: 0.6;
+    }
+    .d-rule i {
+      width: 5px;
+      height: 5px;
+      background: currentColor;
+      transform: rotate(45deg);
+    }
+    .d-date { color: var(--night-muted); }
+    .d-guest { color: var(--night-ink); opacity: 0.85; }
+
+    .mote {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      width: var(--mw, 4px);
+      height: var(--mw, 4px);
+      border-radius: 50%;
+      background: var(--star);
+      box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.9);
+      opacity: 0;
+    }
+    .intro.is-open .mote {
+      animation: burst var(--md, 1.6s) cubic-bezier(0.2, 0.7, 0.3, 1) var(--ml, 0.15s) forwards;
+    }
+    @keyframes burst {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--mx, 120px), var(--my, -80px)) scale(1.1); }
+    }
+
+    .open-wrap { z-index: 10; }
+    .open-wrap .open-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.32);
+      color: #fff;
+      box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .open-wrap .open-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: var(--star); }
+    .open-wrap .open-btn:focus-visible { outline-color: var(--star); }
+    .open-wrap .open-hint { color: var(--night-muted); }
+    .replay-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: var(--night-muted);
+    }
+    .replay-btn:hover { color: #fff; border-color: var(--star); }
+    .replay-btn:focus-visible { outline-color: var(--star); }
+
+    @media (max-height: 600px) {
+      .crest { width: min(40vh, 210px); }
+      .details { min-height: 96px; }
+      .content { padding-bottom: 16vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro" id="intro">
+    <div class="sky" id="sky" aria-hidden="true"></div>
+    <div class="moon" aria-hidden="true"></div>
+
+    <div class="comets" aria-hidden="true">
+      <span class="comet" style="--ct:16%;--cl:82%;--cl2:0.9s;--cd:1.3s"></span>
+      <span class="comet" style="--ct:30%;--cl:22%;--cl2:1.8s;--cd:1.1s"></span>
+    </div>
+
+    <p class="brand">Polimersoft</p>
+
+    <div class="motes" id="motes" aria-hidden="true"></div>
+
+    <div class="content">
+      <div class="crest">
+        <svg class="orbit" viewBox="0 0 300 300" aria-hidden="true">
+          <circle class="orb-ring a" cx="150" cy="150" r="144" />
+          <circle class="orb-ring b" cx="150" cy="150" r="124" />
+          <circle class="orb-ring c" cx="150" cy="126" r="126" />
+        </svg>
+        <span class="monogram">
+          <span data-intro="initials"></span>
+        </span>
+      </div>
+      <p class="type-label cover-label" data-intro="type"></p>
+
+      <div class="details">
+        <p class="type-label d-type" data-intro="type"></p>
+        <p class="names d-names">
+          <span data-intro="first"></span><span class="amp"> &amp; </span><span data-intro="second" data-second></span>
+        </p>
+        <span class="d-rule" aria-hidden="true"><i></i></span>
+        <p class="date-line d-date" data-intro="datetime"></p>
+        <p class="guest-line d-guest" data-intro-if="guest" data-intro="guest"></p>
+      </div>
+    </div>
+
+    <div class="open-wrap">
+      <button class="open-btn" type="button" data-action="open">
+        <span class="sheen"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        Davetiyeyi Aç
+      </button>
+      <p class="open-hint">Yıldızlar davetinizi fısıldıyor</p>
+    </div>
+
+    <button class="replay-btn" type="button" data-action="replay" aria-label="Animasyonu yeniden oynat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      Yeniden
+    </button>
+  </div>
+
+  <script src="intro-theme.js"></script>
+  <script>
+    (function () {
+      var S = window.introSetup({
+        id: 'yildiz-tozu',
+        couple: 'Ayşe & Umut',
+        date: '15 Eylül 2026',
+        time: '19:30',
+        type: 'Düğün Davetiyesi',
+        guest: 'Ahmet Bey',
+        duration: 3600
+      });
+
+      // Gece paleti: açık temalarda lacivert gökyüzü, koyu temalarda temanın kendi zemini
+      var pal = S.palette;
+      function rgb(hex) {
+        var h = String(hex).replace('#', '');
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        var n = parseInt(h, 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      function lum(hex) {
+        var c = rgb(hex).map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      }
+      var dark = lum(pal.bg) < 0.35;
+      var root = document.documentElement.style;
+      if (dark) {
+        root.setProperty('--night', pal.bg);
+        root.setProperty('--night-2', pal.surface);
+        root.setProperty('--night-ink', pal.ink);
+        root.setProperty('--night-muted', pal.muted);
+        root.setProperty('--star', lum(pal.accent) > 0.2 ? pal.accent : 'color-mix(in srgb, ' + pal.accent + ' 45%, #fff)');
+        root.setProperty('--night-glow', 'rgba(' + rgb(pal.accent).join(',') + ',0.2)');
+      } else {
+        root.setProperty('--night', '#0c1322');
+        root.setProperty('--night-2', '#131c30');
+        root.setProperty('--night-ink', '#f6f1e6');
+        root.setProperty('--night-muted', '#9aa7bc');
+        var star = lum(pal.accent) > 0.28 ? pal.accent : '#e6c98f';
+        root.setProperty('--star', star);
+        root.setProperty('--night-glow', 'rgba(' + rgb(star).join(',') + ',0.2)');
+      }
+
+      var seed = 20261231;
+      function rand() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+      var sky = document.getElementById('sky');
+      var starSvg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c.9 6.8 4.3 10.2 12 12-7.7 1.8-11.1 5.2-12 12-.9-6.8-4.3-10.2-12-12C7.7 10.2 11.1 6.8 12 0Z"/></svg>';
+      var html = '';
+      // Küçük yıldızlar
+      for (var i = 0; i < 96; i++) {
+        var size = (1 + rand() * 1.9).toFixed(1);
+        var left = Math.round(rand() * 100);
+        var top = Math.round(rand() * 100);
+        var delay = (rand() * 4).toFixed(2);
+        var dur = (2.2 + rand() * 3.4).toFixed(2);
+        var op = (0.35 + rand() * 0.5).toFixed(2);
+        html += '<span class="star" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;height:' + size + 'px;--tl:' + delay + 's;--td:' + dur + 's;opacity:' + op + '"></span>';
+      }
+      // Işıltılı büyük yıldızlar
+      for (var j = 0; j < 9; j++) {
+        var bs = 9 + Math.round(rand() * 10);
+        var bl = 4 + Math.round(rand() * 92);
+        var bt = 4 + Math.round(rand() * 80);
+        var bd = (rand() * 4).toFixed(2);
+        var bdur = (3 + rand() * 3).toFixed(2);
+        html += '<span class="star big" style="left:' + bl + '%;top:' + bt + '%;width:' + bs + 'px;height:' + bs + 'px;--tl:' + bd + 's;--td:' + bdur + 's">' + starSvg + '</span>';
+      }
+      sky.innerHTML = html;
+
+      // Merkezden saçılan yıldız tozu
+      var motes = document.getElementById('motes');
+      var mh = '';
+      for (var k = 0; k < 40; k++) {
+        var ang = rand() * Math.PI * 2;
+        var dist = 60 + rand() * 260;
+        var mx = Math.round(Math.cos(ang) * dist);
+        var my = Math.round(Math.sin(ang) * dist * 0.8 - 40);
+        var mw = 2 + Math.round(rand() * 3);
+        var ml = (0.1 + rand() * 0.7).toFixed(2);
+        var md = (1.2 + rand() * 1.8).toFixed(2);
+        mh += '<span class="mote" style="--mx:' + mx + 'px;--my:' + my + 'px;--mw:' + mw + 'px;--ml:' + ml + 's;--md:' + md + 's"></span>';
+      }
+      motes.innerHTML = mh;
+    })();
+  </script>
+</body>
+</html>

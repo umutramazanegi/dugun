@@ -1,0 +1,368 @@
+﻿<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Açılış · Çiçek Bahçesi</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%23b08d55%27%3E%3Cpath d=%27M12 21s-7.5-4.6-9.7-9.1C.8 8.6 2.6 5 6 5c2 0 3.4 1.1 4.2 2.3h3.6C14.6 6.1 16 5 18 5c3.4 0 5.2 3.6 3.7 6.9C19.5 16.4 12 21 12 21z%27/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="intro-base.css" />
+  <style>
+    .intro {
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse 70% 55% at 50% 44%, color-mix(in srgb, var(--accent-soft) 75%, #fff) 0%, transparent 68%),
+        linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--accent-soft) 55%, var(--bg)) 100%);
+    }
+
+    /* Arka plan: yumuşak bahçe ışığı */
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(50px);
+      pointer-events: none;
+      opacity: 0.5;
+      transition: opacity 1.6s ease, transform 2.4s var(--ease-soft);
+    }
+    .orb.o1 { left: -12%; top: 6%; width: 46vmin; height: 46vmin; background: rgba(var(--accent-rgb), 0.35); }
+    .orb.o2 { right: -14%; top: 30%; width: 52vmin; height: 52vmin; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+    .orb.o3 { left: 18%; bottom: -16%; width: 50vmin; height: 50vmin; background: rgba(var(--accent-rgb), 0.22); }
+    .intro.is-open .orb { opacity: 0.85; }
+    .intro.is-open .orb.o1 { transform: translate(4vw, -2vh) scale(1.1); }
+    .intro.is-open .orb.o2 { transform: translate(-3vw, 2vh) scale(1.08); }
+    .intro.is-open .orb.o3 { transform: translate(2vw, -3vh) scale(1.14); }
+
+    .brand {
+      position: absolute;
+      top: clamp(18px, 3.4vh, 30px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: var(--muted);
+      opacity: 0.8;
+    }
+
+    .garden {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      width: min(118vmin, 720px);
+      height: min(118vmin, 720px);
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      transition: transform 2.6s var(--ease-soft) 0.1s;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .intro.is-open .garden { transform: translate(-50%, -50%) scale(1.045) rotate(2deg); }
+    .intro.is-done .garden { transition-delay: 0s; }
+
+    .garden svg { width: 100%; height: 100%; overflow: visible; }
+
+    .twig {
+      fill: none;
+      stroke: color-mix(in srgb, var(--accent) 70%, var(--ink));
+      vector-effect: non-scaling-stroke;
+      opacity: 0.45;
+    }
+    .twig.dash { stroke-dasharray: 1 7; stroke-linecap: round; opacity: 0.55; }
+
+    .leaf {
+      fill: color-mix(in srgb, var(--accent) 40%, var(--ink));
+      opacity: 0.55;
+    }
+    .petal.a { fill: color-mix(in srgb, var(--accent) 38%, #fff); }
+    .petal.b { fill: var(--accent); opacity: 0.82; }
+    .bud { fill: color-mix(in srgb, var(--accent) 72%, #000); }
+
+    .flower {
+      transform-box: fill-box;
+      transform-origin: center;
+      transform: scale(0.5) rotate(-10deg);
+      transition: transform 1.15s cubic-bezier(0.34, 1.45, 0.64, 1) var(--d, 0s);
+    }
+    .intro.is-open .flower { transform: scale(1) rotate(0deg); }
+    .intro.is-done .flower { transition-delay: 0s; }
+
+    .center {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: grid;
+      place-items: center;
+      padding: 9vh 6vw 14vh;
+      text-align: center;
+    }
+    .center-inner {
+      position: relative;
+      width: min(64vw, 300px);
+      display: grid;
+      place-items: center;
+    }
+
+    .cover {
+      grid-area: 1 / 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      transition: opacity 0.7s ease 0.15s, transform 1s var(--ease-out) 0.15s;
+    }
+    .intro.is-open .cover {
+      opacity: 0;
+      transform: scale(0.86);
+      pointer-events: none;
+    }
+    .cover-monogram {
+      font-family: var(--font-display);
+      font-size: clamp(52px, 13vmin, 82px);
+      font-weight: 500;
+      line-height: 1;
+      color: var(--ink);
+      text-shadow: 0 4px 18px rgba(var(--accent-rgb), 0.25);
+    }
+    .cover-hint {
+      margin: 0;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .final {
+      grid-area: 1 / 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(7px, 1.5vh, 11px);
+      width: 100%;
+    }
+    .f-type,
+    .f-names,
+    .f-rule,
+    .f-date,
+    .f-guest {
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+      transition: opacity 0.9s ease, transform 1.05s var(--ease-out);
+    }
+    .f-type { transition-delay: 0.85s; }
+    .f-names { transition-delay: 1s; }
+    .f-rule { transition-delay: 1.2s; }
+    .f-date { transition-delay: 1.32s; }
+    .f-guest { transition-delay: 1.48s; }
+    .intro.is-open .f-type,
+    .intro.is-open .f-names,
+    .intro.is-open .f-rule,
+    .intro.is-open .f-date,
+    .intro.is-open .f-guest {
+      opacity: 1;
+      transform: none;
+    }
+    .intro.is-done .f-type,
+    .intro.is-done .f-names,
+    .intro.is-done .f-rule,
+    .intro.is-done .f-date,
+    .intro.is-done .f-guest { transition-delay: 0s; }
+
+    .f-names {
+      font-size: clamp(32px, 7.8vmin, 54px);
+      line-height: 1.04;
+    }
+    .f-rule {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--accent);
+    }
+    .f-rule::before,
+    .f-rule::after {
+      content: "";
+      width: clamp(30px, 9vw, 52px);
+      height: 1px;
+      background: currentColor;
+      opacity: 0.7;
+    }
+    .f-rule svg { width: 14px; height: 14px; }
+
+    /* Dökülen yapraklar */
+    .petals {
+      position: absolute;
+      inset: 0;
+      z-index: 7;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .petal-fall {
+      position: absolute;
+      top: -6%;
+      width: var(--pw, 12px);
+      height: var(--ph, 7px);
+      border-radius: 70% 30% 65% 35% / 60% 60% 40% 40%;
+      background: var(--accent);
+      opacity: 0;
+    }
+    .petal-fall.alt { background: color-mix(in srgb, var(--accent-soft) 55%, var(--accent)); }
+    .intro.is-open .petal-fall {
+      animation: petalFall var(--pd, 7s) linear var(--pl, 0s) forwards;
+    }
+    @keyframes petalFall {
+      0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+      8% { opacity: 0.85; }
+      50% { transform: translate3d(calc(var(--px, 40px) * 0.6), 52vh, 0) rotate(220deg) rotateX(160deg); }
+      90% { opacity: 0.75; }
+      100% { opacity: 0; transform: translate3d(var(--px, 40px), 112vh, 0) rotate(520deg) rotateX(360deg); }
+    }
+
+    .open-wrap { z-index: 10; }
+
+    @media (max-height: 620px) {
+      .center { padding-bottom: 18vh; }
+      .cover-monogram { font-size: 46px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro" id="intro">
+    <span class="orb o1" aria-hidden="true"></span>
+    <span class="orb o2" aria-hidden="true"></span>
+    <span class="orb o3" aria-hidden="true"></span>
+    <p class="brand">Polimersoft</p>
+
+    <div class="garden" aria-hidden="true">
+      <svg id="wreath" viewBox="0 0 600 600">
+        <circle class="twig" cx="300" cy="300" r="196" stroke-width="1.4" />
+        <circle class="twig dash" cx="300" cy="300" r="212" stroke-width="1.2" />
+        <circle class="twig" cx="300" cy="300" r="180" stroke-width="0.8" opacity="0.3" />
+      </svg>
+    </div>
+
+    <div class="petals" id="petals" aria-hidden="true"></div>
+
+    <div class="center">
+      <div class="center-inner">
+        <div class="cover">
+          <span class="cover-monogram" data-intro="initials"></span>
+          <p class="cover-hint">Davetiyeniz hazır</p>
+        </div>
+
+        <div class="final">
+          <p class="type-label f-type" data-intro="type"></p>
+          <p class="names f-names">
+            <span data-intro="first"></span><span class="amp"> &amp; </span><span data-intro="second" data-second></span>
+          </p>
+          <span class="f-rule" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1.8 3.2 5.2 4.6 5.2 8.6A5.2 5.2 0 0 1 12 16.8a5.2 5.2 0 0 1-5.2-5.2C6.8 7.6 10.2 6.2 12 3Z"/><path d="M12 16.8V21"/><path d="M9.4 19.6c1 .6 4.2.6 5.2 0"/></svg>
+          </span>
+          <p class="date-line f-date" data-intro="datetime"></p>
+          <p class="guest-line f-guest" data-intro-if="guest" data-intro="guest"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="open-wrap">
+      <button class="open-btn" type="button" data-action="open">
+        <span class="sheen"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        Bahçeyi Aç
+      </button>
+      <p class="open-hint">Çiçekler sizin için açsın</p>
+    </div>
+
+    <button class="replay-btn" type="button" data-action="replay" aria-label="Animasyonu yeniden oynat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      Yeniden
+    </button>
+  </div>
+
+  <script src="intro-theme.js"></script>
+  <script>
+    (function () {
+      window.introSetup({
+        id: 'cicek-bahcesi',
+        couple: 'Ayşe & Umut',
+        date: '15 Eylül 2026',
+        time: '19:30',
+        type: 'Düğün Davetiyesi',
+        guest: 'Ahmet Bey',
+        duration: 3400
+      });
+
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.getElementById('wreath');
+
+      function el(name, attrs) {
+        var node = document.createElementNS(NS, name);
+        for (var k in attrs) node.setAttribute(k, attrs[k]);
+        return node;
+      }
+
+      var CX = 300, CY = 300, R = 196;
+
+      // Yapraklar: çiçeklerin arasında hafif eğik yapraklar
+      for (var i = 0; i < 24; i++) {
+        var a = (i * 15 - 82) * Math.PI / 180;
+        var lr = 204;
+        var lx = CX + Math.cos(a) * lr;
+        var ly = CY + Math.sin(a) * lr;
+        var deg = (a * 180 / Math.PI) + 90 + (i % 2 ? 20 : -20);
+        var leaf = el('ellipse', {
+          class: 'leaf',
+          cx: lx.toFixed(1), cy: ly.toFixed(1),
+          rx: i % 2 ? 13 : 10, ry: i % 2 ? 5 : 4,
+          transform: 'rotate(' + deg.toFixed(1) + ' ' + lx.toFixed(1) + ' ' + ly.toFixed(1) + ')'
+        });
+        svg.appendChild(leaf);
+      }
+
+      // Çiçekler: 12 noktada dönüşümlü büyük/küçük
+      for (var f = 0; f < 12; f++) {
+        var ang = (f * 30 - 90) * Math.PI / 180;
+        var fx = CX + Math.cos(ang) * R;
+        var fy = CY + Math.sin(ang) * R;
+        var size = f % 2 === 0 ? 30 : 21;
+        var rot = f * 15;
+        var delay = (0.12 + f * 0.055).toFixed(2);
+
+        var outer = el('g', { transform: 'translate(' + fx.toFixed(1) + ' ' + fy.toFixed(1) + ') rotate(' + rot + ')' });
+        var inner = el('g', { class: 'flower' });
+        inner.style.setProperty('--d', delay + 's');
+
+        var petalCount = 6;
+        for (var p = 0; p < petalCount; p++) {
+          inner.appendChild(el('ellipse', {
+            class: 'petal ' + (p % 2 ? 'b' : 'a'),
+            cx: 0, cy: -(size * 0.66),
+            rx: (size * 0.4).toFixed(1), ry: (size * 0.62).toFixed(1),
+            transform: 'rotate(' + (p * (360 / petalCount)) + ')'
+          }));
+        }
+        inner.appendChild(el('circle', { class: 'bud', cx: 0, cy: 0, r: (size * 0.27).toFixed(1) }));
+        outer.appendChild(inner);
+        svg.appendChild(outer);
+      }
+
+      // Dökülen yapraklar (sabit tohum)
+      var seed = 77031;
+      function rand() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+      var petals = document.getElementById('petals');
+      var html = '';
+      for (var k = 0; k < 28; k++) {
+        var left = Math.round(rand() * 100);
+        var w = 8 + Math.round(rand() * 8);
+        var h = Math.round(w * 0.58);
+        var delay = (0.75 + rand() * 2.4).toFixed(2);
+        var dur = (5.5 + rand() * 4).toFixed(2);
+        var drift = Math.round((rand() - 0.5) * 220);
+        html += '<span class="petal-fall' + (k % 3 === 0 ? ' alt' : '') + '" style="left:' + left + '%;--pw:' + w + 'px;--ph:' + h + 'px;--pl:' + delay + 's;--pd:' + dur + 's;--px:' + drift + 'px"></span>';
+      }
+      petals.innerHTML = html;
+    })();
+  </script>
+</body>
+</html>

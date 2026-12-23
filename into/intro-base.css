@@ -1,0 +1,312 @@
+/* Polimersoft · Açılış animasyonları — ortak taban stilleri */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --bg: #fbf7ef;
+  --surface: #ffffff;
+  --ink: #2f2620;
+  --muted: #8a7a6b;
+  --accent: #b08d55;
+  --accent-soft: #f0e3cd;
+  --line: #e6d9c5;
+  --font-display: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-back: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.intro {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* İnce kağıt dokusu: her temada aynı, çok düşük opaklıkta */
+.intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: soft-light;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.5) 0.6px, transparent 0.7px),
+    radial-gradient(rgba(0, 0, 0, 0.35) 0.5px, transparent 0.6px);
+  background-size: 7px 7px, 11px 11px;
+  background-position: 0 0, 3px 5px;
+}
+
+.intro .eyebrow {
+  margin: 0;
+  font-size: clamp(9px, 1.5vmin, 11px);
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.intro .type-label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: clamp(9px, 1.5vmin, 11px);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.intro .names {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.04;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.intro .names .amp {
+  display: inline-block;
+  margin: 0 0.08em;
+  font-style: italic;
+  font-weight: 300;
+  color: var(--accent);
+  transform: translateY(-0.04em);
+}
+
+.intro .date-line {
+  margin: 0;
+  font-size: clamp(10px, 1.7vmin, 12px);
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.intro .guest-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(14px, 2.4vmin, 18px);
+  line-height: 1.3;
+  color: var(--ink);
+  opacity: 0.9;
+}
+
+/* Ortak açma düğmesi: sakin, zarif hap */
+.open-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(26px, 6vh, 58px);
+  z-index: 50;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: 92vw;
+  transition: opacity 0.45s ease, transform 0.45s var(--ease-out);
+}
+
+.intro.is-open .open-wrap {
+  opacity: 0;
+  transform: translate(-50%, 14px);
+  pointer-events: none;
+}
+
+.open-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 30px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 18px 40px -24px rgba(var(--ink-rgb), 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.3s var(--ease-back), box-shadow 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+  animation: openPulse 3.4s ease-in-out infinite;
+}
+
+.open-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.open-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.open-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.open-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.open-btn .sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.open-btn .sheen::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 35%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-18deg);
+  animation: btnSheen 4.2s ease-in-out infinite;
+}
+
+@keyframes btnSheen {
+  0%, 55% { left: -45%; }
+  100% { left: 125%; }
+}
+
+@keyframes openPulse {
+  0%, 100% { box-shadow: 0 18px 40px -24px rgba(var(--ink-rgb), 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  50% { box-shadow: 0 22px 46px -20px rgba(var(--ink-rgb), 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+}
+
+.open-hint {
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.85;
+  text-align: center;
+}
+
+/* Yeniden oynat: yalnız animasyon bitince görünür */
+.replay-btn {
+  position: absolute;
+  top: clamp(16px, 3vh, 28px);
+  right: clamp(16px, 3vw, 28px);
+  z-index: 55;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.5s ease 0.2s, transform 0.5s var(--ease-out) 0.2s, color 0.2s ease, border-color 0.2s ease;
+}
+
+.replay-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.replay-btn:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.replay-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.intro.is-done .replay-btn {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* Küçük ekranlarda düğme ve yazılar taşmasın */
+@media (max-width: 420px) {
+  .open-btn {
+    padding: 13px 24px;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+  }
+  .open-hint {
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .open-btn,
+  .open-btn .sheen::before {
+    animation: none;
+  }
+  .intro *,
+  .intro *::before,
+  .intro *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.35s !important;
+    transition-delay: 0ms !important;
+  }
+}
