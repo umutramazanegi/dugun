@@ -31,6 +31,7 @@ import { api, type PublicSite, type ThemeMeta } from '../lib/api';
 import { PLANS, PLAN_ORDER, type PlanDef, type PlanId } from '../shared/plans';
 import { THEMES } from '../data/themes';
 import { Badge, Button, SectionTitle, cn } from '../components/ui';
+import { IntroShowcase } from '../components/IntroShowcase';
 
 const MODULES = [
   { icon: QrCode, title: 'LCV / Katılım bildirimi', desc: 'Misafir tek dokunuşla "geliyorum" der, kaç kişi geleceğini ve notunu bırakır. Panelde canlı sayaç.', tag: 'Planlama' },
@@ -210,7 +211,7 @@ export function Landing() {
           </a>
           <nav className="hidden items-center gap-5 md:flex lg:gap-7">
             {[
-              ['#temalar', t('nav.themes')], ['#ozellikler', t('nav.modules')], ['#nasil', t('nav.how')],
+              ['#acilis-animasyonlari', 'Açılışlar'], ['#temalar', t('nav.themes')], ['#ozellikler', t('nav.modules')], ['#nasil', t('nav.how')],
               ['#paketler', t('nav.pricing')], ['#sss', t('nav.faq')],
             ].map(([href, label]) => (
               <a key={href} href={href} className="text-[13px] font-medium text-ink-soft transition-colors hover:text-ink">{label}</a>
@@ -267,6 +268,9 @@ export function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Opening animations (video intros) */}
+      <IntroShowcase />
 
       {/* Theme gallery */}
       <section id="temalar" className="border-y border-sand bg-white py-16 lg:py-24">

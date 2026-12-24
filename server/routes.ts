@@ -188,6 +188,31 @@ function issueOtp(userId: string, email: string | null) {
   return { autoVerified: false, devCode: undefined };
 }
 
+interface IntroRow {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  video_url: string;
+  poster_url: string | null;
+  tone: string;
+  duration_seconds: number | null;
+}
+
+function publicIntroVideo(event: Record<string, any>): IntroRow | null {
+  const db = getDb();
+  const raw = event.intro_video;
+  // NULL → use the default opening; empty string or "__none__" → explicitly disabled.
+  if (typeof raw === 'string' && (raw.trim() === '' || raw.trim() === '__none__')) return null;
+  const selected = typeof raw === 'string' ? raw.trim() : '';
+  const row = (selected
+    ? db.prepare('SELECT id, slug, title, description, video_url, poster_url, tone, duration_seconds FROM IntroVideos WHERE slug = ? AND is_active = 1').get(selected)
+    : db.prepare('SELECT id, slug, title, description, video_url, poster_url, tone, duration_seconds FROM IntroVideos WHERE is_active = 1 AND show_on_homepage = 1 ORDER BY sort_order ASC LIMIT 1').get()) as
+    | IntroRow
+    | undefined;
+  return row || null;
+}
+
 function publicEventPayload(slug: string) {
   const db = getDb();
   const event = db.prepare('SELECT * FROM events WHERE slug = ? AND is_published = 1').get(slug) as
@@ -229,6 +254,7 @@ function publicEventPayload(slug: string) {
       theme: event.theme,
       palette: event.palette,
       fontPair: event.font_pair,
+      introVideo: publicIntroVideo(event),
       heroPhoto: event.hero_photo,
       gallery: safeJson(event.gallery_images, []),
       audioUrl: event.audio_url,
@@ -310,6 +336,24 @@ export function registerRoutes(app: Express): void {
   });
 
   app.get('/api/public/themes', (_req, res) => res.json(THEME_META));
+
+  app.get('/api/public/intros', (req, res) => {
+    const includeAll = req.query.all === '1';
+    const where = includeAll ? '1=1' : 'v.is_active = 1 AND v.show_on_homepage = 1';
+    const categories = db
+      .prepare('SELECT id, slug, name, description, sort_order FROM IntroCategories WHERE is_active = 1 ORDER BY sort_order ASC, name ASC')
+      .all();
+    const videos = db
+      .prepare(
+        `SELECT v.id, v.slug, v.title, v.description, v.video_url, v.poster_url, v.tone, v.duration_seconds,
+                v.sort_order, v.is_active, v.show_on_homepage, v.category_id, c.slug AS category_slug, c.name AS category_name
+         FROM IntroVideos v LEFT JOIN IntroCategories c ON c.id = v.category_id
+         WHERE ${where}
+         ORDER BY v.sort_order ASC, v.created_at ASC`,
+      )
+      .all();
+    res.json({ categories, videos });
+  });
 
   app.get('/api/public/invitation/:slug', (req, res) => {
     const payload = publicEventPayload(clean(req.params.slug, 80));
@@ -727,13 +771,14 @@ export function registerRoutes(app: Express): void {
 
     const id = uuid();
     db.prepare(
-      `INSERT INTO events (id,tenant_id,slug,type,title,bride_name,groom_name,bride_parents,groom_parents,event_at,venue_name,venue_address,map_url,kina_at,kina_venue,theme,palette,font_pair,hero_photo,audio_url,invitation_text,show_countdown,show_gift,iban,iban_holder,allow_memory_wall,is_published,created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`,
+      `INSERT INTO events (id,tenant_id,slug,type,title,bride_name,groom_name,bride_parents,groom_parents,event_at,venue_name,venue_address,map_url,kina_at,kina_venue,theme,palette,font_pair,intro_video,hero_photo,audio_url,invitation_text,show_countdown,show_gift,iban,iban_holder,allow_memory_wall,is_published,created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`,
     ).run(
       id, session.tenantId, slug, clean(b.type, 20) || 'dugun', clean(b.title, 120), bride, groom,
       clean(b.bride_parents, 160), clean(b.groom_parents, 160), clean(b.event_at, 40), clean(b.venue_name, 180),
       clean(b.venue_address, 300), clean(b.map_url, 500), clean(b.kina_at, 40), clean(b.kina_venue, 180),
-      clean(b.theme, 40) || 'klasik', clean(b.palette, 200), clean(b.font_pair, 60), clean(b.hero_photo, 500),
+      clean(b.theme, 40) || 'klasik', clean(b.palette, 200), clean(b.font_pair, 60),
+      clean(b.intro_video, 80) || null, clean(b.hero_photo, 500),
       clean(b.audio_url, 500), clean(b.invitation_text, 1200), b.show_countdown === false ? 0 : 1,
       featureOn(session.tenantId, 'giftBox') && b.show_gift ? 1 : 0, clean(b.iban, 60), clean(b.iban_holder, 120),
       featureOn(session.tenantId, 'memoryWall') && b.allow_memory_wall !== false ? 1 : 0, nowIso(),
@@ -754,7 +799,7 @@ export function registerRoutes(app: Express): void {
       bride_parents: 'bride_parents', groom_parents: 'groom_parents', event_at: 'event_at',
       venue_name: 'venue_name', venue_address: 'venue_address', map_url: 'map_url', kina_at: 'kina_at',
       kina_venue: 'kina_venue', theme: 'theme', palette: 'palette', font_pair: 'font_pair',
-      hero_photo: 'hero_photo', audio_url: 'audio_url', story: 'story', invitation_text: 'invitation_text',
+      intro_video: 'intro_video', hero_photo: 'hero_photo', audio_url: 'audio_url', story: 'story', invitation_text: 'invitation_text',
       iban: 'iban', iban_holder: 'iban_holder',
     };
     for (const [k, col] of Object.entries(map)) {

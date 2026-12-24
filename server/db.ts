@@ -4,6 +4,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { decryptSecret, encryptSecret } from './security';
+import { INTRO_CATEGORIES, INTRO_POSTER_URL, INTRO_VIDEO_URL, INTRO_VIDEOS } from './intros';
 
 export type DB = Database.Database;
 
@@ -204,6 +205,34 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   user_agent TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS IntroCategories (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS IntroVideos (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  category_id TEXT,
+  title TEXT NOT NULL,
+  description TEXT,
+  video_url TEXT NOT NULL,
+  poster_url TEXT,
+  tone TEXT NOT NULL DEFAULT 'light',
+  duration_seconds REAL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  show_on_homepage INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_introvideos_category ON IntroVideos(category_id);
 `;
 
 const DEFAULT_SETTINGS: Record<string, string> = {
@@ -262,6 +291,7 @@ function migrate(database: DB): void {
   ensure('events', 'memory_approved', 'memory_approved INTEGER NOT NULL DEFAULT 0');
   ensure('events', 'type', "type TEXT NOT NULL DEFAULT 'dugun'");
   ensure('events', 'is_archived', 'is_archived INTEGER NOT NULL DEFAULT 0');
+  ensure('events', 'intro_video', 'intro_video TEXT');
   ensure('upgrade_requests', 'request_type', "request_type TEXT NOT NULL DEFAULT 'upgrade'");
   ensure('users', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
   ensure('users', 'consent_at', 'consent_at TEXT');
@@ -330,11 +360,68 @@ function seed(database: DB): void {
   }
 }
 
+function seedIntros(database: DB): void {
+  const now = nowIso();
+  const upsertCategory = database.prepare(
+    `INSERT INTO IntroCategories (id, slug, name, description, sort_order, is_active, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT(slug) DO UPDATE SET
+       name = excluded.name,
+       description = excluded.description,
+       sort_order = excluded.sort_order,
+       is_active = 1`,
+  );
+  for (const c of INTRO_CATEGORIES) {
+    upsertCategory.run(c.id, c.slug, c.name, c.description, c.sort_order, now);
+  }
+
+  const categoryIds = new Map<string, string>();
+  for (const row of database.prepare('SELECT id, slug FROM IntroCategories').all() as { id: string; slug: string }[]) {
+    categoryIds.set(row.slug, row.id);
+  }
+
+  const upsertVideo = database.prepare(
+    `INSERT INTO IntroVideos
+       (id, slug, category_id, title, description, video_url, poster_url, tone, duration_seconds, sort_order, is_active, show_on_homepage, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
+     ON CONFLICT(slug) DO UPDATE SET
+       category_id = excluded.category_id,
+       title = excluded.title,
+       description = excluded.description,
+       video_url = excluded.video_url,
+       poster_url = excluded.poster_url,
+       tone = excluded.tone,
+       duration_seconds = excluded.duration_seconds,
+       sort_order = excluded.sort_order,
+       is_active = 1,
+       show_on_homepage = 1,
+       updated_at = excluded.updated_at`,
+  );
+  for (const v of INTRO_VIDEOS) {
+    upsertVideo.run(
+      `intro-video-${v.slug}`,
+      v.slug,
+      categoryIds.get(v.category) || null,
+      v.title,
+      v.description,
+      INTRO_VIDEO_URL(v.slug),
+      INTRO_POSTER_URL(v.slug),
+      v.tone,
+      v.duration,
+      v.sort_order,
+      now,
+      now,
+    );
+  }
+  console.log(`[DB] Intro videos ready: ${INTRO_VIDEOS.length} (${INTRO_CATEGORIES.length} categories)`);
+}
+
 export function initDb(): void {
   const database = getDb();
   database.exec(SCHEMA);
   migrate(database);
   seed(database);
+  seedIntros(database);
   console.log(`[DB] SQLite ready at ${DB_FILE}`);
   console.log(`[DB] Uploads at ${UPLOAD_DIR}`);
 }

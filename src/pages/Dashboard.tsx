@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
-import { api, type EventRow, type Guest, type Me, type Memory, type UpgradeRequest } from '../lib/api';
+import { api, type EventRow, type Guest, type Me, type Memory, type PublicIntroVideo, type PublicIntros, type UpgradeRequest } from '../lib/api';
 import { navigate } from '../lib/router';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea, cn } from '../components/ui';
 import { EVENT_TYPE_LABEL, THEMES, themeById } from '../data/themes';
@@ -498,12 +498,41 @@ export function Dashboard() {
   );
 }
 
+function useIntroOptions() {
+  const [intros, setIntros] = useState<PublicIntroVideo[]>([]);
+  useEffect(() => {
+    api.get<PublicIntros>('/public/intros').then((res) => setIntros(res.videos)).catch(() => setIntros([]));
+  }, []);
+  return intros;
+}
+
+function IntroSelect({ value, onChange, intros }: { value: string; onChange: (v: string) => void; intros: PublicIntroVideo[] }) {
+  return (
+    <div>
+      <Label>Açılış animasyonu (video intro)</Label>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Varsayılan açılış</option>
+        <option value="__none__">Açılış animasyonu gösterme</option>
+        {intros.map((v) => (
+          <option key={v.slug} value={v.slug}>{v.title}{v.category_name ? ` · ${v.category_name}` : ''}</option>
+        ))}
+      </Select>
+    </div>
+  );
+}
+
 function NewEventModal({ open, onClose, onSaved, onError }: { open: boolean; onClose: () => void; onSaved: () => void; onError: (m: string) => void }) {
-  const [f, setF] = useState({ type: 'dugun', bride_name: '', groom_name: '', event_at: '', venue_name: '', venue_address: '', theme: 'klasik' });
+  const intros = useIntroOptions();
+  const [f, setF] = useState(() => {
+    let intro = '';
+    try { intro = window.localStorage.getItem('ps:intro') || ''; } catch { intro = ''; }
+    return { type: 'dugun', bride_name: '', groom_name: '', event_at: '', venue_name: '', venue_address: '', theme: 'klasik', intro_video: intro };
+  });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await api.post('/events', f);
+      try { window.localStorage.removeItem('ps:intro'); } catch { /* yoksay */ }
       onSaved();
     } catch (err) { onError((err as Error).message); }
   };
@@ -529,6 +558,7 @@ function NewEventModal({ open, onClose, onSaved, onError }: { open: boolean; onC
             </Select>
           </div>
         </div>
+        <IntroSelect value={f.intro_video} onChange={(v) => setF({ ...f, intro_video: v })} intros={intros} />
         <div><Label>Mekân</Label><Input value={f.venue_name} onChange={(e) => setF({ ...f, venue_name: e.target.value })} placeholder="Boğaz Garden" /></div>
         <div><Label>Adres</Label><Input value={f.venue_address} onChange={(e) => setF({ ...f, venue_address: e.target.value })} placeholder="Beşiktaş / İstanbul" /></div>
         <Button type="submit" full>Oluştur</Button>
@@ -538,11 +568,13 @@ function NewEventModal({ open, onClose, onSaved, onError }: { open: boolean; onC
 }
 
 function EditEventModal({ event, me, onClose, onSaved, onError }: { event: EventRow | null; me: Me | null; onClose: () => void; onSaved: () => void; onError: (m: string) => void }) {
+  const intros = useIntroOptions();
   const [f, setF] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     if (!event) return;
     setF({
+      intro_video: event.intro_video || '',
       type: event.type, bride_name: event.bride_name || '', groom_name: event.groom_name || '',
       bride_parents: event.bride_parents || '', groom_parents: event.groom_parents || '',
       event_at: event.event_at ? event.event_at.slice(0, 16) : '', venue_name: event.venue_name || '',
@@ -581,6 +613,7 @@ function EditEventModal({ event, me, onClose, onSaved, onError }: { event: Event
           <div><Label>Damat</Label><Input value={String(f.groom_name)} onChange={set('groom_name')} /></div>
           <div><Label>Gelin ailesi</Label><Input value={String(f.bride_parents)} onChange={set('bride_parents')} /></div>
           <div><Label>Damat ailesi</Label><Input value={String(f.groom_parents)} onChange={set('groom_parents')} /></div>
+          <div className="sm:col-span-2"><IntroSelect value={String(f.intro_video || '')} onChange={(v) => setF((p) => ({ ...p, intro_video: v }))} intros={intros} /></div>
           <div><Label>Tarih / saat</Label><Input type="datetime-local" value={String(f.event_at)} onChange={set('event_at')} /></div>
           <div><Label>Mekân</Label><Input value={String(f.venue_name)} onChange={set('venue_name')} /></div>
           <div className="sm:col-span-2"><Label>Adres</Label><Input value={String(f.venue_address)} onChange={set('venue_address')} /></div>

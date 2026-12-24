@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { api, type PublicInvitation } from '../lib/api';
+import { api, type PublicIntroVideo, type PublicIntros, type PublicInvitation } from '../lib/api';
 import { navigate } from '../lib/router';
 import { EVENT_TYPE_LABEL, themeById } from '../data/themes';
 import { Captcha } from '../components/Captcha';
@@ -30,6 +30,65 @@ interface Props {
   slug: string;
   guestName: string;
   openWall: boolean;
+  introSlug?: string | null;
+}
+
+/** Full-screen opening animation shown before the envelope. */
+function IntroGate({ video, onOpen }: { video: PublicIntroVideo; onOpen: () => void }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    const vid = ref.current;
+    if (!vid) return;
+    vid.muted = true;
+    void vid.play().then(() => setStarted(true)).catch(() => setStarted(false));
+  }, [video.id]);
+
+  const open = () => {
+    ref.current?.pause();
+    onOpen();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black text-white">
+      <video
+        ref={ref}
+        src={video.video_url}
+        poster={video.poster_url || undefined}
+        muted
+        loop
+        playsInline
+        autoPlay
+        preload="auto"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/80" />
+      <div className="relative flex h-full w-full flex-col items-center justify-between px-6 py-10">
+        <p className="text-[9px] uppercase tracking-[0.4em] text-white/70">{video.title}</p>
+        <div className="w-full max-w-sm text-center">
+          {!started && (
+            <button
+              type="button"
+              onClick={() => { const vid = ref.current; if (vid) { vid.muted = true; void vid.play().then(() => setStarted(true)).catch(() => undefined); } }}
+              className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-white/40 bg-white/10 backdrop-blur"
+              aria-label="Açılış animasyonunu oynat"
+            >
+              <span className="ml-1 block h-0 w-0 border-y-[8px] border-l-[12px] border-y-transparent border-l-white" />
+            </button>
+          )}
+          <p className="mb-4 text-[10px] uppercase tracking-[0.32em] text-white/70">Açılış animasyonu</p>
+          <button
+            type="button"
+            onClick={open}
+            className="w-full rounded-full border border-white/60 bg-white/15 px-6 py-3.5 text-[12px] font-semibold uppercase tracking-[0.22em] text-white backdrop-blur transition-colors hover:bg-white hover:text-ink"
+          >
+            Davetiyeyi Aç
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function useCountdown(target: string | null) {
@@ -71,11 +130,13 @@ function buildIcs(data: PublicInvitation) {
   return 'data:text/calendar;charset=utf8,' + encodeURIComponent(lines.join('\r\n'));
 }
 
-export function Invitation({ slug, guestName, openWall }: Props) {
+export function Invitation({ slug, guestName, openWall, introSlug }: Props) {
   const { t } = useI18n();
   const [data, setData] = useState<PublicInvitation | null>(null);
   const [error, setError] = useState('');
   const [opened, setOpened] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const [overrideIntro, setOverrideIntro] = useState<PublicIntroVideo | null>(null);
   const [rsvpSent, setRsvpSent] = useState(false);
   const [form, setForm] = useState({ name: guestName, status: 'yes', adults: 2, children: 0, note: '', phone: '' });
   const [captcha, setCaptcha] = useState({ id: '', answer: '', token: '' });
@@ -111,6 +172,15 @@ export function Invitation({ slug, guestName, openWall }: Props) {
       })
       .catch((e) => setError((e as Error).message));
   }, [slug]);
+
+  useEffect(() => {
+    if (!introSlug) return setOverrideIntro(null);
+    api.get<PublicIntros>('/public/intros')
+      .then((res) => setOverrideIntro(res.videos.find((v) => v.slug === introSlug) || null))
+      .catch(() => setOverrideIntro(null));
+  }, [introSlug]);
+
+  const introVideo = overrideIntro || data?.event.introVideo || null;
 
   const theme = themeById(data?.event.theme);
   const countdown = useCountdown(data?.event.eventAt || null);
@@ -213,6 +283,11 @@ export function Invitation({ slug, guestName, openWall }: Props) {
     setReplayKey((k) => k + 1);
     setOpened(false);
   };
+
+  // Opening animation gate: plays before the envelope when the event has an intro.
+  if (!introDone && introVideo) {
+    return <IntroGate video={introVideo} onOpen={() => setIntroDone(true)} />;
+  }
 
   // Envelope gate: first impression matters, so the cover stays clean.
   if (!opened) {

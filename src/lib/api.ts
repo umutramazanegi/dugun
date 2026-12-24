@@ -32,6 +32,7 @@ export interface EventRow {
   theme: string;
   palette: string | null;
   font_pair: string | null;
+  intro_video?: string | null;
   hero_photo: string | null;
   gallery_images?: string | null;
   gallery?: string[];
@@ -133,6 +134,34 @@ export interface PublicSite {
   terms_text: string;
 }
 
+export interface PublicIntroCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  sort_order: number;
+}
+
+export interface PublicIntroVideo {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  video_url: string;
+  poster_url: string | null;
+  tone: 'light' | 'dark';
+  duration_seconds: number | null;
+  sort_order: number;
+  category_id: string | null;
+  category_slug: string | null;
+  category_name: string | null;
+}
+
+export interface PublicIntros {
+  categories: PublicIntroCategory[];
+  videos: PublicIntroVideo[];
+}
+
 export interface PublicInvitation {
   event: {
     id: string;
@@ -152,6 +181,7 @@ export interface PublicInvitation {
     theme: string;
     palette: string | null;
     fontPair: string | null;
+    introVideo: PublicIntroVideo | null;
     heroPhoto: string | null;
     gallery: string[];
     audioUrl: string | null;

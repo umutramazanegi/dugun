@@ -15,13 +15,14 @@ export default function App() {
   const raw = usePath();
   const { parts, query } = parsePath(raw);
 
-  // Public invitation: /d/:slug (also accepts /davetiye/:slug for old links)
+  // Public invitation: /d/:slug (also accepts /davetiye/:slug and root /:slug)
   if ((parts[0] === 'd' || parts[0] === 'davetiye') && parts[1]) {
     return (
       <Invitation
         slug={parts[1]}
         guestName={decodeGuest(query.get('misafir'))}
         openWall={query.get('qr') === 'wall'}
+        introSlug={query.get('intro')}
       />
     );
   }
@@ -49,6 +50,15 @@ export default function App() {
   else if (parts[0] === 'super-admin') page = <SuperAdmin />;
   else if (legal[parts[0]]) page = <Legal kind={legal[parts[0]]} />;
   else if (info[parts[0]]) page = <InfoPage kind={info[parts[0]]} />;
+  else if (parts.length === 1)
+    page = (
+      <Invitation
+        slug={parts[0]}
+        guestName={decodeGuest(query.get('misafir'))}
+        openWall={query.get('qr') === 'wall'}
+        introSlug={query.get('intro')}
+      />
+    );
   else
     page = (
       <div className="flex min-h-screen flex-col items-center justify-center bg-ivory px-6 text-center">
