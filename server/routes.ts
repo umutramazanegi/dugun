@@ -40,6 +40,20 @@ import {
   featureOn,
   uuid,
 } from './licensing';
+import {
+  GOOGLE_STATE_COOKIE,
+  buildGoogleAuthUrl,
+  createOAuthState,
+  exchangeGoogleCode,
+  googleConfig,
+  googleRedirectUri,
+  isSecureRequest,
+  oauthStateMatches,
+  readCookie,
+  requestOrigin,
+  uniqueUsername,
+  unusablePasswordHash,
+} from './googleAuth';
 import { PLANS, PLAN_ORDER, type PlanId } from '../src/shared/plans';
 import { mailShell, sendMail } from './mailer';
 
@@ -553,6 +567,124 @@ export function registerRoutes(app: Express): void {
       siteKey: turnstileConfigured() ? turnstileSiteKey() : null,
     }),
   );
+
+  // ---------- Google OAuth (giriş + kayıt) ----------
+
+  app.get('/api/auth/google', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cfg = googleConfig();
+    if (!cfg) return res.redirect(302, '/login?oauth_error=disabled');
+    if (!rateLimit(`google-start:${clientIp(req)}`, 20, 10 * 60 * 1000)) {
+      return res.redirect(302, '/login?oauth_error=rate');
+    }
+    const state = createOAuthState();
+    res.cookie(GOOGLE_STATE_COOKIE, state, {
+      httpOnly: true,
+      secure: isSecureRequest(req),
+      sameSite: 'lax',
+      maxAge: 10 * 60 * 1000,
+      path: '/',
+    });
+    return res.redirect(
+      302,
+      buildGoogleAuthUrl({ clientId: cfg.clientId, redirectUri: googleRedirectUri(req), state }),
+    );
+  });
+
+  app.get('/api/auth/google/callback', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const clearState = () => res.clearCookie(GOOGLE_STATE_COOKIE, { path: '/' });
+    const reject = (code: string) => {
+      clearState();
+      return res.redirect(302, `/login?oauth_error=${encodeURIComponent(code)}`);
+    };
+
+    if (!rateLimit(`google-cb:${clientIp(req)}`, 30, 10 * 60 * 1000)) return reject('rate');
+    const cfg = googleConfig();
+    if (!cfg) return reject('disabled');
+
+    const stateCookie = readCookie(req, GOOGLE_STATE_COOKIE);
+    const stateQuery = typeof req.query.state === 'string' ? req.query.state : undefined;
+    clearState();
+    if (req.query.error) return res.redirect(302, '/login?oauth_error=denied');
+    if (!oauthStateMatches(stateCookie, stateQuery)) return res.redirect(302, '/login?oauth_error=state');
+
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    if (!code) return res.redirect(302, '/login?oauth_error=token');
+
+    const result = await exchangeGoogleCode({
+      code,
+      clientId: cfg.clientId,
+      clientSecret: cfg.clientSecret,
+      redirectUri: googleRedirectUri(req),
+    });
+    if (!result.ok || !result.profile) return res.redirect(302, `/login?oauth_error=${result.error || 'token'}`);
+    const profile = result.profile;
+
+    type OAuthUserRow = {
+      id: string;
+      tenant_id: string;
+      username: string;
+      role: SessionPayload['role'];
+      is_active: number;
+    };
+
+    let existing = db.prepare('SELECT * FROM users WHERE google_id = ?').get(profile.sub) as OAuthUserRow | undefined;
+    if (!existing) {
+      existing = db
+        .prepare('SELECT * FROM users WHERE lower(email) = ? ORDER BY created_at ASC LIMIT 1')
+        .get(profile.email) as OAuthUserRow | undefined;
+    }
+
+    if (existing) {
+      if (!existing.is_active) return res.redirect(302, '/login?oauth_error=inactive');
+      db.prepare(
+        "UPDATE users SET google_id = CASE WHEN google_id IS NULL OR google_id = '' THEN ? ELSE google_id END, email_verified = 1 WHERE id = ?",
+      ).run(profile.sub, existing.id);
+      if (existing.role !== 'super_admin') {
+        const status = licenseStatus(existing.tenant_id);
+        if (status.state === 'expired' || status.state === 'none') {
+          return res.redirect(302, '/login?oauth_error=license');
+        }
+      }
+      setSessionCookie(req, res, { userId: existing.id, tenantId: existing.tenant_id, role: existing.role });
+      audit(existing.tenant_id, existing.id, 'auth.google.ok', `Google ile giriş: ${existing.username}`, clientIp(req));
+      return res.redirect(302, existing.role === 'super_admin' ? '/super-admin' : '/panel');
+    }
+
+    const localPart = profile.email.split('@')[0] || 'user';
+    const displayName = profile.name || localPart;
+    const username = uniqueUsername(localPart, (candidate) =>
+      Boolean(db.prepare('SELECT 1 FROM users WHERE lower(username) = ?').get(candidate)),
+    );
+    const tenantId = uuid();
+    const userId = uuid();
+    const now = nowIso();
+    const trialEnd = new Date(Date.now() + PLANS.trial.days * 86400000).toISOString();
+    const passwordHash = unusablePasswordHash();
+
+    try {
+      db.transaction(() => {
+        db.prepare('INSERT INTO tenants (id,name,kind,owner_email,created_at) VALUES (?,?,?,?,?)').run(
+          tenantId, displayName, 'couple', profile.email, now,
+        );
+        db.prepare(
+          'INSERT INTO users (id,tenant_id,username,password,email,email_verified,role,is_active,created_at,consent_marketing,consent_at,consent_source,consent_ip,unsubscribe_token,google_id) VALUES (?,?,?,?,?,1,?,1,?,?,?,?,?,?,?)',
+        ).run(userId, tenantId, username, passwordHash, profile.email, 'owner', now, 0, nowIso(), 'google_oauth', clientIp(req), crypto.randomBytes(16).toString('hex'), profile.sub);
+        db.prepare('INSERT INTO licenses (id,tenant_id,plan,status,start_date,end_date,created_at) VALUES (?,?,?,?,?,?,?)').run(
+          uuid(), tenantId, 'trial', 'active', now, trialEnd, now,
+        );
+      })();
+    } catch (error) {
+      console.error('[Google OAuth] kayıt oluşturulamadı:', error instanceof Error ? error.message : 'bilinmeyen hata');
+      return res.redirect(302, '/login?oauth_error=signup');
+    }
+
+    setSessionCookie(req, res, { userId, tenantId, role: 'owner' });
+    audit(tenantId, userId, 'auth.google.signup', `Google ile kayıt: ${username}`, clientIp(req));
+    return res.redirect(302, '/panel');
+  });
 
   app.post('/api/auth/register', async (req, res) => {
     if (!rateLimit(`register:${clientIp(req)}`, 8, 15 * 60 * 1000)) return fail(res, 429, 'Çok fazla kayıt denemesi.');
