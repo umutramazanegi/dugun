@@ -15,6 +15,7 @@ import {
   Plus,
   QrCode,
   Settings,
+  Sparkles,
   Table2,
   Trash2,
   Upload,
@@ -47,6 +48,7 @@ export function Dashboard() {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [newEvent, setNewEvent] = useState(false);
   const [editing, setEditing] = useState<EventRow | null>(null);
+  const [now, setNow] = useState(Date.now());
 
   const notify = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ type, text });
@@ -97,11 +99,28 @@ export function Dashboard() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadEventData(); }, [loadEventData]);
 
+  const vipUntilMs = me?.temp_full_access_until ? new Date(me.temp_full_access_until).getTime() : 0;
+  const vipEnded = vipUntilMs > 0 && vipUntilMs <= now;
+  useEffect(() => {
+    if (!me?.temp_full_access_until) return;
+    const id = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, [me?.temp_full_access_until]);
+  useEffect(() => {
+    if (vipEnded) void load();
+  }, [vipEnded, load]);
+
   const logout = async () => { await api.post('/auth/logout'); navigate('/login'); };
 
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-ivory text-sm text-muted">{t('common.loading')}</div>;
 
   const plan = me?.plan || 'trial';
+  const basePlan = me?.basePlan || plan;
+  const vipRemainingMs = vipUntilMs > now ? vipUntilMs - now : 0;
+  const vipActive = vipRemainingMs > 0;
+  const vipHours = Math.floor(vipRemainingMs / 3600000);
+  const vipMinutes = Math.floor((vipRemainingMs % 3600000) / 60000);
+  const displayPlan = vipActive ? basePlan : plan;
   const features = me?.features;
   const theme = themeById(active?.theme);
 
@@ -130,11 +149,12 @@ export function Dashboard() {
             <div>
               <p className="font-display text-sm font-semibold leading-none text-ink">{me?.tenant?.name || 'Etkinliğim'}</p>
               <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-muted">
-                {t(`plan.${plan}`)} · {me?.license.daysLeft ?? 0} {t('pricing.day')}
+                {t(`plan.${displayPlan}`)} · {me?.license.daysLeft ?? 0} {t('pricing.day')}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {vipActive && <Badge tone="gold">VIP Demo</Badge>}
             {me?.license.state === 'expiring' && <Badge tone="amber">Lisans bitiyor</Badge>}
             <LanguageSwitcher />
             <Button variant="ghost" size="sm" onClick={logout}><LogOut className="h-4 w-4" /> {t('common.logout')}</Button>
@@ -143,6 +163,18 @@ export function Dashboard() {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {vipActive && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gold/40 bg-gradient-to-r from-[#fdf3e1] via-[#fbf0d9] to-[#f6e6c8] px-4 py-3 text-[13px] text-[#6b4e22] shadow-[0_1px_3px_rgba(34,28,23,0.05)]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/20 text-gold">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <p className="min-w-[220px] flex-1 font-medium leading-relaxed">
+              Tüm özellikler sizin için geçici olarak açılmıştır —{' '}
+              <span className="whitespace-nowrap font-bold text-ink">Kalan süre: {vipHours} saat {vipMinutes} dk.</span>
+            </p>
+            <Badge tone="gold">VIP Demo</Badge>
+          </div>
+        )}
         {me?.license.state === 'expired' && (
           <div className="mb-4 rounded-xl border border-rose/30 bg-[#fbeceb] px-4 py-3 text-sm text-rose">
             Lisans süreniz doldu. Davetiyeleriniz yayında kalmaya devam eder ancak paneli yenilemek için info@polimersoft.com ile iletişime geçin.
@@ -448,10 +480,18 @@ export function Dashboard() {
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cream text-gold"><Crown className="h-5 w-5" /></span>
                 <div>
-                  <p className="font-display text-lg font-semibold text-ink">{t(`plan.${plan}`)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-display text-lg font-semibold text-ink">
+                    {t(`plan.${displayPlan}`)}
+                    {vipActive && <Badge tone="gold">VIP Demo Aktif</Badge>}
+                  </p>
                   <p className="text-[11px] text-muted">
                     {me.license.license?.plan ? `${me.license.daysLeft} gün kaldı · ${new Date(me.license.license.end_date).toLocaleDateString('tr-TR')}` : 'Aktif lisans yok'}
                   </p>
+                  {vipActive && (
+                    <p className="mt-1 text-[11px] font-medium text-[#8a6a3d]">
+                      Tüm özellikler geçici olarak açık · Kalan süre: {vipHours} saat {vipMinutes} dk.
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">

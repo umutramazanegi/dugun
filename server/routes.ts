@@ -38,6 +38,8 @@ import {
   eventLimit,
   eventUsage,
   featureOn,
+  getTempFullAccess,
+  tenantBasePlan,
   uuid,
 } from './licensing';
 import {
@@ -175,6 +177,36 @@ function grantLicense(tenantId: string, plan: PlanId, mode: 'extend' | 'supersed
       db.prepare('UPDATE events SET allow_memory_wall = 1 WHERE tenant_id = ?').run(tenantId);
     }
   })();
+}
+
+function superActor(session: SessionPayload): { id: string; email: string } {
+  const row = getDb().prepare('SELECT email, username FROM users WHERE id = ?').get(session.userId) as
+    | { email: string | null; username: string }
+    | undefined;
+  return { id: session.userId, email: row?.email || row?.username || session.userId };
+}
+
+function adminAudit(
+  actor: { id: string; email: string },
+  targetId: string | null,
+  action: string,
+  details: Record<string, unknown>,
+): void {
+  getDb()
+    .prepare(
+      'INSERT INTO AdminAuditLogs (actor_id, actor_email, target_id, action, details, created_at) VALUES (?,?,?,?,?,?)',
+    )
+    .run(actor.id, actor.email, targetId, action, JSON.stringify(details).slice(0, 2000), nowIso());
+}
+
+function resolveTenantId(rawId: string): string | null {
+  const db = getDb();
+  const tenant = db.prepare('SELECT id FROM tenants WHERE id = ?').get(rawId) as { id: string } | undefined;
+  if (tenant) return tenant.id;
+  const user = db.prepare('SELECT tenant_id FROM users WHERE id = ?').get(rawId) as
+    | { tenant_id: string | null }
+    | undefined;
+  return user?.tenant_id || null;
 }
 
 function issueOtp(userId: string, email: string | null) {
@@ -837,11 +869,14 @@ export function registerRoutes(app: Express): void {
     const tenant = db.prepare('SELECT id, name, kind, white_label FROM tenants WHERE id = ?').get(session.tenantId);
     const status = licenseStatus(session.tenantId);
     const plan = tenantPlan(session.tenantId);
+    const temp = getTempFullAccess(session.tenantId);
     res.json({
       user,
       tenant,
       license: status,
       plan,
+      basePlan: tenantBasePlan(session.tenantId),
+      temp_full_access_until: temp.active ? temp.until : null,
       features: planOf(session.tenantId).features,
       limits: limitsSummary(session.tenantId),
       themeCount: planOf(session.tenantId).themeCount,
@@ -1129,11 +1164,15 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/license', requireAuth, (req, res) => {
     const { session } = req as Authed;
+    const temp = getTempFullAccess(session.tenantId);
     res.json({
       ...licenseStatus(session.tenantId),
       plan: tenantPlan(session.tenantId),
+      basePlan: tenantBasePlan(session.tenantId),
+      temp_full_access_until: temp.active ? temp.until : null,
       features: planOf(session.tenantId).features,
       limits: limitsSummary(session.tenantId),
+      themeCount: planOf(session.tenantId).themeCount,
     });
   });
 
@@ -1203,6 +1242,7 @@ export function registerRoutes(app: Express): void {
       db
         .prepare(
           `SELECT t.id, t.name, t.kind, t.owner_email, t.extra_rsvp, t.white_label, t.created_at,
+                  t.temp_full_access_until, t.temp_full_access_granted_by, t.temp_full_access_reason,
                   (SELECT u.username FROM users u WHERE u.tenant_id = t.id ORDER BY u.created_at LIMIT 1) AS owner_username,
                   (SELECT COUNT(*) FROM events e WHERE e.tenant_id = t.id) AS event_count,
                   (SELECT COUNT(*) FROM guests g WHERE g.tenant_id = t.id) AS rsvp_count,
@@ -1224,6 +1264,68 @@ export function registerRoutes(app: Express): void {
     grantLicense(tenantId, plan, mode);
     audit(tenantId, 'super_admin', 'license.grant', `${plan}/${mode}`, clientIp(req));
     res.json({ success: true });
+  });
+
+  app.post('/api/super/tenants/:id/temp-access', requireSuper, (req, res) => {
+    const { session } = req as Authed;
+    const tenantId = resolveTenantId(String(req.params.id || ''));
+    if (!tenantId) return fail(res, 404, 'Hedef kurum veya kullanıcı bulunamadı.');
+    if (tenantId === 'platform') return fail(res, 400, 'Platform hesabına geçici erişim verilemez.');
+
+    const hours = Number(req.body?.hours);
+    const minutesInput = Number(req.body?.minutes);
+    let minutes = 0;
+    if (Number.isFinite(hours) && hours > 0) minutes = Math.round(hours * 60);
+    else if (Number.isFinite(minutesInput) && minutesInput > 0) minutes = Math.round(minutesInput);
+    if (!(minutes > 0)) return fail(res, 400, 'Geçerli bir süre girin.');
+    if (minutes > 60 * 24 * 30) return fail(res, 400, 'Geçici erişim en fazla 30 gün olabilir.');
+
+    const note = clean(req.body?.note, 500);
+    const previous = getTempFullAccess(tenantId);
+    const actor = superActor(session);
+    const now = new Date();
+    const until = new Date(now.getTime() + minutes * 60000).toISOString();
+
+    getDb()
+      .prepare(
+        'UPDATE tenants SET temp_full_access_until = ?, temp_full_access_granted_by = ?, temp_full_access_reason = ? WHERE id = ?',
+      )
+      .run(until, actor.email, note || null, tenantId);
+    adminAudit(actor, tenantId, 'temp_access.grant', {
+      at: now.toISOString(),
+      durationMinutes: minutes,
+      until,
+      previousUntil: previous.until,
+      note: note || null,
+      ip: clientIp(req),
+    });
+    res.json({ success: true, tenant_id: tenantId, temp_full_access_until: until, duration_minutes: minutes });
+  });
+
+  app.delete('/api/super/tenants/:id/temp-access', requireSuper, (req, res) => {
+    const { session } = req as Authed;
+    const tenantId = resolveTenantId(String(req.params.id || ''));
+    if (!tenantId) return fail(res, 404, 'Hedef kurum veya kullanıcı bulunamadı.');
+
+    const previous = getTempFullAccess(tenantId);
+    const stored = getDb().prepare('SELECT temp_full_access_until FROM tenants WHERE id = ?').get(tenantId) as
+      | { temp_full_access_until: string | null }
+      | undefined;
+    const note = clean(req.body?.note, 500);
+    const actor = superActor(session);
+
+    getDb()
+      .prepare(
+        'UPDATE tenants SET temp_full_access_until = NULL, temp_full_access_granted_by = NULL, temp_full_access_reason = NULL WHERE id = ?',
+      )
+      .run(tenantId);
+    adminAudit(actor, tenantId, 'temp_access.revoke', {
+      at: nowIso(),
+      previousUntil: previous.active ? previous.until : stored?.temp_full_access_until ?? null,
+      note: note || null,
+      ip: clientIp(req),
+    });
+    res.json({ success: true, tenant_id: tenantId });
   });
 
   app.put('/api/super/tenants/:id/extra-rsvp', requireSuper, (req, res) => {

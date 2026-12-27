@@ -35,8 +35,22 @@ CREATE TABLE IF NOT EXISTS tenants (
   phone TEXT,
   extra_rsvp INTEGER NOT NULL DEFAULT 0,
   white_label INTEGER NOT NULL DEFAULT 0,
+  temp_full_access_until TEXT,
+  temp_full_access_granted_by TEXT,
+  temp_full_access_reason TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS AdminAuditLogs (
+  actor_id TEXT,
+  actor_email TEXT,
+  target_id TEXT,
+  action TEXT NOT NULL,
+  details TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_adminauditlogs_target ON AdminAuditLogs(target_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_adminauditlogs_created ON AdminAuditLogs(created_at);
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -286,6 +300,21 @@ function migrate(database: DB): void {
   };
   ensure('tenants', 'extra_rsvp', 'extra_rsvp INTEGER NOT NULL DEFAULT 0');
   ensure('tenants', 'white_label', 'white_label INTEGER NOT NULL DEFAULT 0');
+  ensure('tenants', 'temp_full_access_until', 'temp_full_access_until TEXT');
+  ensure('tenants', 'temp_full_access_granted_by', 'temp_full_access_granted_by TEXT');
+  ensure('tenants', 'temp_full_access_reason', 'temp_full_access_reason TEXT');
+  database.exec(
+    `CREATE TABLE IF NOT EXISTS AdminAuditLogs (
+       actor_id TEXT,
+       actor_email TEXT,
+       target_id TEXT,
+       action TEXT NOT NULL,
+       details TEXT,
+       created_at TEXT NOT NULL
+     );
+     CREATE INDEX IF NOT EXISTS idx_adminauditlogs_target ON AdminAuditLogs(target_id, created_at);
+     CREATE INDEX IF NOT EXISTS idx_adminauditlogs_created ON AdminAuditLogs(created_at);`,
+  );
   ensure('tenants', 'kind', "kind TEXT NOT NULL DEFAULT 'couple'");
   ensure('tenants', 'phone', 'phone TEXT');
   ensure('events', 'view_count', 'view_count INTEGER NOT NULL DEFAULT 0');

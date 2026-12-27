@@ -5,6 +5,8 @@ export interface Me {
   tenant: { id: string; name: string; kind: string; white_label: number } | null;
   license: { state: 'active' | 'expiring' | 'expired' | 'none'; daysLeft: number | null; license: { plan: string; end_date: string } | null };
   plan: string;
+  basePlan?: string;
+  temp_full_access_until: string | null;
   features: PlanFeatures;
   limits: {
     events: { used: number; max: number | null };
@@ -90,6 +92,9 @@ export interface SuperTenant {
   white_label: number;
   plan: string | null;
   end_date: string | null;
+  temp_full_access_until: string | null;
+  temp_full_access_granted_by: string | null;
+  temp_full_access_reason: string | null;
   created_at: string;
 }
 

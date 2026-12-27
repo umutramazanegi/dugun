@@ -13,6 +13,51 @@ export interface LicenseRow {
   end_date: string;
 }
 
+export interface TempFullAccess {
+  active: boolean;
+  /** Effective ISO end time; null when no temporary access is active. */
+  until: string | null;
+  grantedBy: string | null;
+  reason: string | null;
+  remainingMs: number;
+}
+
+/**
+ * Single source of truth for the "VIP demo / temporary full access" override.
+ * Stored on the tenant so granting or expiring a license never mutates the
+ * customer's original plan or end date. Access ends automatically once the
+ * stored timestamp is in the past; no cron or manual cleanup is required.
+ */
+export function getTempFullAccess(tenantId: string): TempFullAccess {
+  const row = getDb()
+    .prepare(
+      'SELECT temp_full_access_until, temp_full_access_granted_by, temp_full_access_reason FROM tenants WHERE id = ?',
+    )
+    .get(tenantId) as
+    | {
+        temp_full_access_until: string | null;
+        temp_full_access_granted_by: string | null;
+        temp_full_access_reason: string | null;
+      }
+    | undefined;
+  const raw = row?.temp_full_access_until ?? null;
+  const untilMs = raw ? new Date(raw).getTime() : NaN;
+  if (!raw || !Number.isFinite(untilMs) || untilMs <= Date.now()) {
+    return { active: false, until: null, grantedBy: null, reason: null, remainingMs: 0 };
+  }
+  return {
+    active: true,
+    until: new Date(untilMs).toISOString(),
+    grantedBy: row?.temp_full_access_granted_by ?? null,
+    reason: row?.temp_full_access_reason ?? null,
+    remainingMs: untilMs - Date.now(),
+  };
+}
+
+export function hasFullAccess(tenantId: string): boolean {
+  return getTempFullAccess(tenantId).active;
+}
+
 export function getActiveLicense(tenantId: string): LicenseRow | null {
   const now = nowIso();
   return (
@@ -40,17 +85,37 @@ export function licenseStatus(tenantId: string): {
   daysLeft: number | null;
   state: LicenseState;
 } {
+  const temp = getTempFullAccess(tenantId);
   const license = getActiveLicense(tenantId);
   if (!license) {
     const latest = getLatestLicense(tenantId);
+    if (temp.active) {
+      return {
+        license: latest,
+        daysLeft: Math.max(1, Math.ceil(temp.remainingMs / 86400000)),
+        state: 'active',
+      };
+    }
     return latest ? { license: latest, daysLeft: 0, state: 'expired' } : { license: null, daysLeft: null, state: 'none' };
   }
   const daysLeft = Math.ceil((new Date(license.end_date).getTime() - Date.now()) / 86400000);
+  if (temp.active) return { license, daysLeft, state: 'active' };
   return { license, daysLeft, state: daysLeft <= 5 ? 'expiring' : 'active' };
 }
 
-export function tenantPlan(tenantId: string): PlanId {
+/** The customer's own plan, ignoring any temporary full-access override. */
+export function tenantBasePlan(tenantId: string): PlanId {
   return (getActiveLicense(tenantId)?.plan as PlanId) || 'trial';
+}
+
+/**
+ * Effective plan used by every feature/limit gate. While VIP demo is active the
+ * tenant is evaluated as `yearly` (all features on, every numeric limit
+ * unlimited) without touching the stored license row.
+ */
+export function tenantPlan(tenantId: string): PlanId {
+  if (hasFullAccess(tenantId)) return 'yearly';
+  return tenantBasePlan(tenantId);
 }
 
 export function planOf(tenantId: string) {
@@ -58,12 +123,14 @@ export function planOf(tenantId: string) {
 }
 
 export function featureOn(tenantId: string, feature: keyof PlanFeatures): boolean {
+  if (hasFullAccess(tenantId)) return true;
   if (!getActiveLicense(tenantId)) return false;
   return planOf(tenantId).features[feature] === true;
 }
 
 /** RSVP cap for the account, including any paid extra quota. */
 export function rsvpLimit(tenantId: string): number | null {
+  if (hasFullAccess(tenantId)) return null;
   const base = planOf(tenantId).maxRsvp;
   if (base === null) return null;
   const row = getDb().prepare('SELECT extra_rsvp FROM tenants WHERE id = ?').get(tenantId) as
