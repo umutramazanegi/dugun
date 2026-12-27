@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS users (
   google_id TEXT,
   role TEXT NOT NULL DEFAULT 'owner',
   is_active INTEGER NOT NULL DEFAULT 1,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  session_version INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -324,6 +326,8 @@ function migrate(database: DB): void {
   ensure('events', 'intro_video', 'intro_video TEXT');
   ensure('upgrade_requests', 'request_type', "request_type TEXT NOT NULL DEFAULT 'upgrade'");
   ensure('users', 'google_id', 'google_id TEXT');
+  ensure('users', 'must_change_password', 'must_change_password INTEGER NOT NULL DEFAULT 0');
+  ensure('users', 'session_version', 'session_version INTEGER NOT NULL DEFAULT 0');
   database.exec('CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id)');
   ensure('users', 'consent_marketing', 'consent_marketing INTEGER NOT NULL DEFAULT 0');
   ensure('users', 'consent_at', 'consent_at TEXT');

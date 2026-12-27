@@ -14,6 +14,15 @@ export interface Me {
     media: { used: number; max: number | null };
   };
   themeCount: number;
+  mustChangePassword?: boolean;
+  impersonation?: ImpersonationInfo | null;
+}
+
+export interface ImpersonationInfo {
+  adminEmail: string;
+  targetName: string;
+  targetEmail: string | null;
+  expiresAt: number;
 }
 
 export interface EventRow {
@@ -86,6 +95,8 @@ export interface SuperTenant {
   kind: string;
   owner_email: string | null;
   owner_username: string | null;
+  owner_id?: string | null;
+  phone?: string | null;
   event_count: number;
   rsvp_count: number;
   extra_rsvp: number;

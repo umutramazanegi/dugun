@@ -20,14 +20,26 @@ function appSecret(): string {
 
 export const COOKIE_NAME = 'ps_davetiye_session';
 
+export type ImpersonationInfo = {
+  adminId: string;
+  adminEmail: string;
+  exp: number;
+};
+
 export type SessionPayload = {
   userId: string;
   tenantId: string;
   role: 'super_admin' | 'owner' | 'staff';
+  sv?: number;
+  imp?: ImpersonationInfo;
 };
 
-export function signSession(payload: SessionPayload): string {
-  return jwt.sign(payload, jwtSecret(), { expiresIn: '30d' });
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function signSession(payload: SessionPayload, expiresInSeconds?: number): string {
+  return jwt.sign(payload, jwtSecret(), {
+    expiresIn: expiresInSeconds && expiresInSeconds > 0 ? expiresInSeconds : '30d',
+  });
 }
 
 export function verifySession(token: string): SessionPayload | null {
@@ -39,12 +51,22 @@ export function verifySession(token: string): SessionPayload | null {
   }
 }
 
+export function isImpersonationValid(payload: SessionPayload): boolean {
+  if (!payload.imp) return true;
+  const { adminId, adminEmail, exp } = payload.imp;
+  if (!adminId || !adminEmail || typeof exp !== 'number') return false;
+  return exp > Date.now();
+}
+
 export function setSessionCookie(req: Request, res: Response, payload: SessionPayload): void {
-  res.cookie(COOKIE_NAME, signSession(payload), {
+  const maxAge = payload.imp
+    ? Math.max(1, payload.imp.exp - Date.now())
+    : SESSION_TTL_MS;
+  res.cookie(COOKIE_NAME, signSession(payload, Math.ceil(maxAge / 1000)), {
     httpOnly: true,
     secure: req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https',
     sameSite: 'strict',
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+    maxAge,
     path: '/',
   });
 }
@@ -68,10 +90,12 @@ export function readSession(req: Request): SessionPayload | null {
   const auth = req.headers.authorization;
   if (auth && auth.startsWith('Bearer ')) {
     const fromHeader = verifySession(auth.slice(7));
-    if (fromHeader) return fromHeader;
+    if (fromHeader && isImpersonationValid(fromHeader)) return fromHeader;
   }
   const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
-  return token ? verifySession(token) : null;
+  const fromCookie = token ? verifySession(token) : null;
+  if (!fromCookie || !isImpersonationValid(fromCookie)) return null;
+  return fromCookie;
 }
 
 // ---------- Secret encryption at rest ----------

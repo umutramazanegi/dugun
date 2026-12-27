@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, Clock, Crown, Heart, LogOut, Mail, RefreshCw, Settings, ShieldCheck, Sparkles, Trash2, Users } from 'lucide-react';
+import { BellRing, CheckCircle2, Clock, Copy, Crown, Heart, KeyRound, LogOut, Mail, MessageCircle, RefreshCw, Settings, ShieldCheck, Sparkles, Trash2, UserRoundCheck, Users } from 'lucide-react';
 import { api, type ContactMessage, type Me, type SuperTenant, type UpgradeRequest } from '../lib/api';
 import { navigate } from '../lib/router';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea, cn } from '../components/ui';
@@ -45,6 +45,8 @@ export function SuperAdmin() {
   const [licenseModal, setLicenseModal] = useState<SuperTenant | null>(null);
   const [extraModal, setExtraModal] = useState<SuperTenant | null>(null);
   const [vipModal, setVipModal] = useState<SuperTenant | null>(null);
+  const [resetModal, setResetModal] = useState<SuperTenant | null>(null);
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
@@ -82,6 +84,20 @@ export function SuperAdmin() {
   useEffect(() => { document.title = 'Süper Admin · Polimersoft'; load(); }, []);
 
   const logout = async () => { await api.post('/auth/logout'); navigate('/login'); };
+
+  const impersonate = async (t: SuperTenant) => {
+    if (impersonatingId) return;
+    const label = t.owner_username || t.owner_email || t.name;
+    if (!confirm(`${label} hesabına kullanıcı olarak giriş yapmak üzeresiniz. En fazla 1 saat süreyle müşteri panelini göreceksiniz. Devam edilsin mi?`)) return;
+    setImpersonatingId(t.id);
+    try {
+      await api.post(`/super/tenants/${t.id}/impersonate`);
+      window.location.href = '/panel';
+    } catch (e) {
+      notify((e as Error).message);
+      setImpersonatingId(null);
+    }
+  };
 
   const saveSettings = async () => {
     try { await api.put('/super/site-settings', settings); notify('Site ayarları kaydedildi.'); }
@@ -231,6 +247,21 @@ export function SuperAdmin() {
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button onClick={() => setLicenseModal(t)} className="mr-1 rounded-lg bg-gold px-2.5 py-1 text-[10px] font-bold text-white hover:opacity-90">Lisans</button>
                       <button onClick={() => setExtraModal(t)} className="mr-1 rounded-lg border border-[#9fc48a]/40 bg-[#9fc48a]/10 px-2.5 py-1 text-[10px] font-bold text-[#9fc48a] hover:bg-[#9fc48a]/20">+LCV</button>
+                      <button
+                        onClick={() => setResetModal(t)}
+                        title="Şifre sıfırla ve müşteriye ilet"
+                        className="mr-1 inline-flex items-center gap-1 rounded-lg border border-sky-300/40 bg-sky-300/10 px-2.5 py-1 text-[10px] font-bold text-sky-200 hover:bg-sky-300/20"
+                      >
+                        <KeyRound className="h-3 w-3" /> Şifre Sıfırla
+                      </button>
+                      <button
+                        onClick={() => impersonate(t)}
+                        disabled={!!impersonatingId}
+                        title="Müşteri panelini süper admin olarak görüntüle"
+                        className="mr-1 inline-flex items-center gap-1 rounded-lg border border-violet-300/40 bg-violet-300/10 px-2.5 py-1 text-[10px] font-bold text-violet-200 hover:bg-violet-300/20 disabled:opacity-50"
+                      >
+                        <UserRoundCheck className="h-3 w-3" /> {impersonatingId === t.id ? 'Giriliyor…' : 'Kullanıcı Olarak Giriş Yap'}
+                      </button>
                       {vipActive ? (
                         <button onClick={() => closeTempAccess(t)} className="mr-1 rounded-lg border border-rose/50 bg-rose/15 px-2.5 py-1 text-[10px] font-bold text-rose hover:bg-rose/25">Erken Kapat</button>
                       ) : (
@@ -397,6 +428,11 @@ export function SuperAdmin() {
 
       <LicenseModal tenant={licenseModal} onClose={() => setLicenseModal(null)} onSaved={() => { setLicenseModal(null); notify('Lisans güncellendi.'); load(); }} />
       <ExtraModal tenant={extraModal} onClose={() => setExtraModal(null)} onSaved={() => { setExtraModal(null); notify('LCV kontenjanı güncellendi.'); load(); }} />
+      <ResetPasswordModal
+        tenant={resetModal}
+        onClose={() => setResetModal(null)}
+        onReset={() => { load(); }}
+      />
       <TempAccessModal
         tenant={vipModal}
         onClose={() => setVipModal(null)}
@@ -584,6 +620,216 @@ function ExtraModal({ tenant, onClose, onSaved }: { tenant: SuperTenant | null; 
           <p className="mt-1 text-[11px] text-muted">Yeni toplam: {base === null ? 'sınırsız' : `${base + (Number(extra) || 0)} kayıt`}</p>
         </div>
         <Button full onClick={submit} disabled={busy}>{busy ? '…' : 'Kaydet'}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function generateClientPassword(length = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghjkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*?-_=+';
+  const all = upper + lower + digits + symbols;
+  const len = Math.min(14, Math.max(12, length));
+  const rand = (max: number) => {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      return arr[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  };
+  const chars = [upper[rand(upper.length)], lower[rand(lower.length)], digits[rand(digits.length)], symbols[rand(symbols.length)]];
+  while (chars.length < len) chars.push(all[rand(all.length)]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+function normalizeWaPhone(raw: string): string {
+  let d = raw.replace(/\D/g, '');
+  if (d.startsWith('0')) d = '90' + d.slice(1);
+  else if (d.length === 10 && d.startsWith('5')) d = '90' + d;
+  else if (d.length === 11 && d.startsWith('90')) { /* already 90XXXXXXXXX */ }
+  else if (!d.startsWith('90') && d.length >= 10) d = '90' + d;
+  return d;
+}
+
+function ResetPasswordModal({
+  tenant,
+  onClose,
+  onReset,
+}: {
+  tenant: SuperTenant | null;
+  onClose: () => void;
+  onReset: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [forceChange, setForceChange] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [resetDone, setResetDone] = useState(false);
+  const [emailInfo, setEmailInfo] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (tenant) {
+      setPassword('');
+      setPhone(tenant.phone || '');
+      setForceChange(true);
+      setBusy(false);
+      setError('');
+      setResetDone(false);
+      setEmailInfo('');
+      setCopied(false);
+    }
+  }, [tenant]);
+
+  if (!tenant) return null;
+
+  const targetId = tenant.owner_id || tenant.id;
+  const targetLabel = tenant.owner_username || tenant.owner_email || tenant.name;
+  const waPhone = normalizeWaPhone(phone);
+  const waReady = /^90\d{10}$/.test(waPhone);
+  const message = `Merhaba, Polimersoft Düğün hesabınızın şifresi sıfırlandı. Geçici şifreniz: ${password}. İlk girişte şifrenizi değiştirmeniz gerekiyor. Giriş: https://dugun.polimersoft.com`;
+
+  const doReset = async (sendEmail: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    if (sendEmail) setEmailInfo('');
+    try {
+      const res = await api.post<{ ok: boolean; password: string; emailSent: boolean | null; emailDetail?: string }>(
+        `/super/users/${targetId}/reset-password`,
+        {
+          password: password.trim() ? password : undefined,
+          mustChangePassword: forceChange,
+          sendEmail,
+        },
+      );
+      setPassword(res.password);
+      setResetDone(true);
+      if (sendEmail) {
+        setEmailInfo(res.emailSent ? `E-posta ${tenant.owner_email || 'kullanıcı adresine'} gönderildi.` : `E-posta gönderilemedi${res.emailDetail ? `: ${res.emailDetail}` : '.'}`);
+      }
+      onReset();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyPassword = async () => {
+    if (!password) return;
+    try {
+      await navigator.clipboard.writeText(password);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('Kopyalanamadı. Şifreyi elle seçip kopyalayın.');
+    }
+  };
+
+  const sendWhatsApp = () => {
+    if (!resetDone || !password || !waReady) return;
+    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <Modal open={!!tenant} onClose={() => !busy && onClose()} title={`Şifre sıfırla · ${tenant.name}`}>
+      <div className="space-y-4">
+        <div className="flex items-start gap-2.5 rounded-xl border border-sand bg-cream px-3.5 py-3 text-[11px] leading-relaxed text-ink-soft">
+          <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+          <p>
+            Hedef kullanıcı: <b className="text-ink">{targetLabel}</b>
+            {tenant.owner_email ? <> · {tenant.owner_email}</> : null}
+            <br />
+            Yeni şifre yalnızca bu ekranda gösterilir; sunucuda yalnızca bcrypt özeti saklanır. Sıfırlama sonrası kullanıcının mevcut oturumları kapanır.
+          </p>
+        </div>
+
+        <div>
+          <Label>Yeni şifre</Label>
+          <div className="flex gap-2">
+            <Input
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); setResetDone(false); setEmailInfo(''); }}
+              placeholder="Boş bırakırsanız sunucu üretir (12–14 karakter)"
+              autoComplete="off"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              onClick={() => { setPassword(generateClientPassword()); setResetDone(false); setEmailInfo(''); }}
+            >
+              Otomatik Güvenli Şifre Oluştur
+            </Button>
+          </div>
+          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+            <ShieldCheck className="h-3 w-3" /> 12–14 karakter, 0/O/o/l/I/1 yok; büyük + küçük harf, rakam ve sembol içerir.
+          </p>
+        </div>
+
+        <div>
+          <Label>Telefon (WhatsApp)</Label>
+          <Input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="05xx xxx xx xx"
+            inputMode="tel"
+          />
+        </div>
+
+        <label className="flex items-start gap-2 text-[12px] leading-relaxed text-ink-soft">
+          <input
+            type="checkbox"
+            checked={forceChange}
+            onChange={(e) => setForceChange(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-sand accent-[#c2a173]"
+          />
+          <span>İlk girişte şifresini değiştirmeye zorla</span>
+        </label>
+
+        {error && <p className="rounded-lg border border-rose/30 bg-rose/5 px-3 py-2 text-[12px] text-rose">{error}</p>}
+        {resetDone && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[12px] text-emerald-800">
+            <p className="font-semibold">Şifre sıfırlandı.</p>
+            <p className="mt-1">
+              Geçici şifre: <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[13px] font-bold text-ink">{password}</code>
+            </p>
+            {emailInfo && <p className="mt-1 text-[11px]">{emailInfo}</p>}
+            <p className="mt-1 text-[11px] text-emerald-700">WhatsApp veya e-posta ile müşteriye iletebilirsiniz.</p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="gold" full onClick={() => doReset(false)} disabled={busy}>
+            {busy ? 'Sıfırlanıyor…' : resetDone ? 'Yeniden Sıfırla' : 'Onayla ve Şifreyi Sıfırla'}
+          </Button>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Button type="button" variant="secondary" size="sm" onClick={copyPassword} disabled={!password}>
+            <Copy className="h-3.5 w-3.5" /> {copied ? 'Kopyalandı' : 'Tek Tıkla Kopyala'}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={sendWhatsApp} disabled={!resetDone || !password || !waReady} title={!waReady ? 'Geçerli bir telefon numarası girin (örn. 05xx...)' : undefined}>
+            <MessageCircle className="h-3.5 w-3.5" /> WhatsApp'tan Gönder
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => doReset(true)} disabled={busy}>
+            <Mail className="h-3.5 w-3.5" /> E-posta ile Gönder
+          </Button>
+        </div>
+
+        <div className="flex gap-2">
+          <Button variant="secondary" full onClick={onClose} disabled={busy}>Kapat</Button>
+        </div>
       </div>
     </Modal>
   );

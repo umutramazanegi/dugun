@@ -59,6 +59,12 @@ export function Dashboard() {
     try {
       const meRes = await api.get<Me>('/auth/me');
       setMe(meRes);
+      if (meRes.mustChangePassword) {
+        setEvents([]);
+        setActiveId(null);
+        setRequests([]);
+        return;
+      }
       const list = await api.get<EventRow[]>('/events');
       setEvents(list);
       setActiveId((prev) => prev ?? list[0]?.id ?? null);
@@ -111,8 +117,26 @@ export function Dashboard() {
   }, [vipEnded, load]);
 
   const logout = async () => { await api.post('/auth/logout'); navigate('/login'); };
+  const stopImpersonation = async () => {
+    try {
+      await api.post('/impersonation/stop');
+      window.location.href = '/super-admin';
+    } catch (err) {
+      notify((err as Error).message, 'err');
+    }
+  };
 
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-ivory text-sm text-muted">{t('common.loading')}</div>;
+
+  if (me?.mustChangePassword) {
+    return (
+      <ChangePasswordScreen
+        username={me.user.username}
+        onDone={() => { setMe((prev) => (prev ? { ...prev, mustChangePassword: false } : prev)); void load(); }}
+        onLogout={logout}
+      />
+    );
+  }
 
   const plan = me?.plan || 'trial';
   const basePlan = me?.basePlan || plan;
@@ -142,7 +166,23 @@ export function Dashboard() {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-sand bg-ivory/90 backdrop-blur">
+      {me?.impersonation && (
+        <div className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-b border-amber-400 bg-amber-100 px-4 py-2.5 text-center text-[12px] font-semibold text-amber-950 shadow-sm">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            Süper Admin olarak <b>{me.impersonation.targetName}</b> hesabını görüntülüyorsunuz.
+          </span>
+          <button
+            type="button"
+            onClick={stopImpersonation}
+            className="rounded-full bg-amber-900 px-3 py-1.5 text-[11px] font-bold text-amber-50 transition hover:bg-amber-950"
+          >
+            Süper Admin Paneline Dön
+          </button>
+        </div>
+      )}
+
+      <header className={cn('z-30 border-b border-sand bg-ivory/90 backdrop-blur', !me?.impersonation && 'sticky top-0')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-ivory"><Heart className="h-4 w-4" /></span>
@@ -840,5 +880,72 @@ function AccountDangerZone({ role, notify }: { role?: string; notify: (m: string
         </div>
       </Modal>
     </Card>
+  );
+}
+
+function ChangePasswordScreen({ username, onDone, onLogout }: { username: string; onDone: () => void; onLogout: () => void }) {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if (pw.length < 8) { setErr('Yeni şifre en az 8 karakter olmalı.'); return; }
+    if (pw !== pw2) { setErr('Şifreler eşleşmiyor.'); return; }
+    setBusy(true);
+    try {
+      await api.post('/auth/change-password', { newPassword: pw });
+      onDone();
+    } catch (error) {
+      setErr((error as Error).message || 'Şifre değiştirilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-ivory px-4 py-10">
+      <Card className="w-full max-w-md p-6 sm:p-8">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+          <AlertTriangle className="h-5 w-5" />
+        </span>
+        <h1 className="mt-4 font-display text-2xl font-semibold text-ink">Yeni Şifreni Belirle</h1>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
+          Merhaba <b>{username}</b>, hesabına geçici bir şifreyle giriş yaptın. Güvenliğin için devam etmeden önce yeni bir şifre belirlemen gerekiyor.
+        </p>
+        <form className="mt-5 space-y-4" onSubmit={submit}>
+          <div>
+            <Label>Yeni şifre</Label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              placeholder="En az 8 karakter"
+              autoFocus
+            />
+          </div>
+          <div>
+            <Label>Yeni şifre (tekrar)</Label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={pw2}
+              onChange={(e) => setPw2(e.target.value)}
+              placeholder="Şifreyi tekrar yazın"
+            />
+          </div>
+          {err && <p className="rounded-lg border border-rose/30 bg-rose/5 px-3 py-2 text-[12px] text-rose">{err}</p>}
+          <Button type="submit" full disabled={busy || !pw || !pw2}>
+            {busy ? 'Kaydediliyor…' : 'Şifremi Belirle ve Devam Et'}
+          </Button>
+        </form>
+        <button type="button" onClick={onLogout} className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted hover:text-ink">
+          <LogOut className="h-3.5 w-3.5" /> Çıkış yap
+        </button>
+      </Card>
+    </div>
   );
 }
