@@ -433,6 +433,162 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: nowIso() }));
 
+  // Sunucudan sunucuya salt-okunur istatistik ucu: oturum, origin/CSRF ve lisans kapısı yok;
+  // yalnızca x-hub-secret başlığı ile korunur. Bakım modu /api altını zaten muaf tutar.
+  app.get('/api/hub/stats', (req, res) => {
+    const expected = (process.env.HUB_STATS_SECRET || '').trim();
+    const provided = Array.isArray(req.headers['x-hub-secret'])
+      ? req.headers['x-hub-secret'][0] || ''
+      : req.headers['x-hub-secret'] || '';
+    const a = crypto.createHash('sha256').update(provided).digest();
+    const b = crypto.createHash('sha256').update(expected).digest();
+    if (!expected || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const hubDb = getDb();
+    const empty = {
+      project: 'dugun',
+      status: 'degraded',
+      totalUsers: 0,
+      activeLicenses: 0,
+      trialUsers: 0,
+      newUsers7d: 0,
+      pendingRequests: 0,
+      unreadMessages: 0,
+      recentUsers: [] as { name: string; email: string; status: string; date: string }[],
+      recentRequests: [] as { id: string | number; name: string; email: string; type: string; date: string; detail: string }[],
+      recentMessages: [] as { id: string | number; name: string; email: string; subject: string; message: string; read: boolean; date: string }[],
+      dailyTrend: [] as { date: string; count: number }[],
+    };
+
+    try {
+      const now = nowIso();
+      const count = (sql: string, ...args: unknown[]) => (hubDb.prepare(sql).get(...args) as { c: number }).c;
+      const istanbulDate = (iso: string | null | undefined): string => {
+        const ms = iso ? new Date(iso).getTime() : NaN;
+        if (!Number.isFinite(ms)) return '';
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit',
+        }).formatToParts(new Date(ms));
+        const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+        return `${get('year')}-${get('month')}-${get('day')}`;
+      };
+      const today = istanbulDate(now);
+      const trendDates: string[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const ms = Date.now() - i * 86400000;
+        trendDates.push(istanbulDate(new Date(ms).toISOString()));
+      }
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+
+      const totalUsers = count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform'");
+      const activeLicenses = count(
+        `SELECT COUNT(*) AS c FROM tenants t WHERE t.id != 'platform' AND (
+           (t.temp_full_access_until IS NOT NULL AND t.temp_full_access_until > ?)
+           OR EXISTS (SELECT 1 FROM licenses l WHERE l.tenant_id = t.id AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?)
+         )`,
+        now, now, now,
+      );
+      const trialUsers = count(
+        `SELECT COUNT(DISTINCT l.tenant_id) AS c FROM licenses l JOIN tenants t ON t.id = l.tenant_id
+         WHERE t.id != 'platform' AND l.plan = 'trial' AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?`,
+        now, now,
+      );
+      const newUsers7d = count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform' AND created_at >= ?", sevenDaysAgo);
+
+      let pendingRequests = 0;
+      let recentRequests = empty.recentRequests;
+      try {
+        pendingRequests = count("SELECT COUNT(*) AS c FROM upgrade_requests WHERE status = 'pending'");
+        const requestRows = hubDb
+          .prepare(
+            `SELECT r.id, r.requested_plan, r.request_type, r.note, r.created_at, r.tenant_id,
+                    t.name AS tenant_name, t.owner_email,
+                    (SELECT u.username FROM users u WHERE u.tenant_id = r.tenant_id ORDER BY u.created_at LIMIT 1) AS owner_username,
+                    (SELECT u.email FROM users u WHERE u.tenant_id = r.tenant_id ORDER BY u.created_at LIMIT 1) AS owner_user_email
+             FROM upgrade_requests r LEFT JOIN tenants t ON t.id = r.tenant_id
+             ORDER BY r.created_at DESC LIMIT 5`,
+          )
+          .all() as Array<Record<string, any>>;
+        recentRequests = requestRows.map((r) => ({
+          id: r.id,
+          name: String(r.tenant_name || r.owner_username || ''),
+          email: String(r.owner_email || r.owner_user_email || ''),
+          type: String(r.request_type || r.requested_plan || ''),
+          date: String(r.created_at || ''),
+          detail: String(r.note || r.requested_plan || ''),
+        }));
+      } catch {
+        pendingRequests = 0;
+        recentRequests = [];
+      }
+
+      let unreadMessages = 0;
+      let recentMessages = empty.recentMessages;
+      try {
+        unreadMessages = count("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'");
+        const messageRows = hubDb
+          .prepare("SELECT id, name, email, subject, message, status, created_at FROM contact_messages ORDER BY created_at DESC LIMIT 5")
+          .all() as Array<Record<string, any>>;
+        recentMessages = messageRows.map((m) => ({
+          id: m.id,
+          name: String(m.name || ''),
+          email: String(m.email || ''),
+          subject: String(m.subject || ''),
+          message: String(m.message || '').slice(0, 180),
+          read: m.status !== 'new',
+          date: String(m.created_at || ''),
+        }));
+      } catch {
+        unreadMessages = 0;
+        recentMessages = [];
+      }
+
+      const userRows = hubDb
+        .prepare(
+          `SELECT t.id, t.name, t.owner_email, t.created_at,
+                  (SELECT u.email FROM users u WHERE u.tenant_id = t.id ORDER BY u.created_at LIMIT 1) AS owner_user_email
+           FROM tenants t WHERE t.id != 'platform' ORDER BY t.created_at DESC LIMIT 5`,
+        )
+        .all() as Array<Record<string, any>>;
+      const recentUsers = userRows.map((u) => ({
+        name: String(u.name || ''),
+        email: String(u.owner_email || u.owner_user_email || ''),
+        status: licenseStatus(String(u.id)).state,
+        date: String(u.created_at || ''),
+      }));
+
+      const trendCounts = new Map<string, number>();
+      const createdRows = hubDb
+        .prepare("SELECT created_at FROM tenants WHERE id != 'platform' AND created_at >= ?")
+        .all(new Date(Date.now() - 8 * 86400000).toISOString()) as Array<{ created_at: string }>;
+      for (const row of createdRows) {
+        const d = istanbulDate(row.created_at);
+        trendCounts.set(d, (trendCounts.get(d) || 0) + 1);
+      }
+      const dailyTrend = trendDates.map((date) => ({ date, count: trendCounts.get(date) || 0 }));
+
+      res.json({
+        project: 'dugun',
+        status: 'online',
+        totalUsers,
+        activeLicenses,
+        trialUsers,
+        newUsers7d,
+        pendingRequests,
+        unreadMessages,
+        recentUsers,
+        recentRequests,
+        recentMessages,
+        dailyTrend,
+      });
+    } catch (error) {
+      console.error('[hub/stats] degraded:', error instanceof Error ? error.message : String(error));
+      res.json({ ...empty, dailyTrend: [] });
+    }
+  });
+
   app.get('/api/unsubscribe', (req, res) => {
     const token = String(req.query.token || '');
     let ok = false;
