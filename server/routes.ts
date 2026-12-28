@@ -428,6 +428,45 @@ function safeJson(value: unknown, fallback: unknown) {
   }
 }
 
+const EXCLUDE_EMAILS_MAX_CHARS = 8000;
+const EXCLUDE_EMAILS_MAX_ITEMS = 500;
+
+function parseExcludeEmailRules(raw: unknown): string[] {
+  let text = '';
+  if (typeof raw === 'string') text = raw;
+  else if (Array.isArray(raw)) text = raw.filter((v) => typeof v === 'string').join(',');
+  else return [];
+  if (text.length > EXCLUDE_EMAILS_MAX_CHARS) text = text.slice(0, EXCLUDE_EMAILS_MAX_CHARS);
+  const rules: string[] = [];
+  for (const part of text.split(',')) {
+    const rule = part.trim().toLowerCase();
+    if (!rule) continue;
+    rules.push(rule);
+    if (rules.length >= EXCLUDE_EMAILS_MAX_ITEMS) break;
+  }
+  return rules;
+}
+
+function matchesExcludeEmail(value: unknown, rules: string[]): boolean {
+  if (!rules.length) return false;
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!email) return false;
+  const at = email.lastIndexOf('@');
+  const domain = at >= 0 ? email.slice(at + 1) : '';
+  for (const rule of rules) {
+    if (rule.startsWith('*@')) {
+      if (domain && domain === rule.slice(2)) return true;
+    } else if (rule.startsWith('@')) {
+      if (domain && domain === rule.slice(1)) return true;
+    } else if (rule.includes('@')) {
+      if (email === rule) return true;
+    } else if (domain && domain === rule) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function registerRoutes(app: Express): void {
   const db = getDb();
 
@@ -454,6 +493,7 @@ export function registerRoutes(app: Express): void {
       activeLicenses: 0,
       trialUsers: 0,
       newUsers7d: 0,
+      excludedUsers: 0,
       pendingRequests: 0,
       unreadMessages: 0,
       recentUsers: [] as { name: string; email: string; status: string; date: string }[],
@@ -463,6 +503,27 @@ export function registerRoutes(app: Express): void {
     };
 
     try {
+      const excludeRules = parseExcludeEmailRules(req.query.exclude_emails);
+      const excludeActive = excludeRules.length > 0;
+      const excludedTenantIds = new Set<string>();
+      const excludedCreatedAt: string[] = [];
+      if (excludeActive) {
+        const ownerRows = hubDb
+          .prepare(
+            `SELECT t.id, t.owner_email, t.created_at,
+                    (SELECT u.email FROM users u WHERE u.tenant_id = t.id AND u.role = 'owner' ORDER BY u.created_at LIMIT 1) AS owner_user_email
+             FROM tenants t WHERE t.id != 'platform'`,
+          )
+          .all() as Array<{ id: string; owner_email: string | null; created_at: string | null; owner_user_email: string | null }>;
+        for (const row of ownerRows) {
+          if (matchesExcludeEmail(row.owner_email, excludeRules) || matchesExcludeEmail(row.owner_user_email, excludeRules)) {
+            excludedTenantIds.add(String(row.id));
+            excludedCreatedAt.push(String(row.created_at ?? ''));
+          }
+        }
+      }
+      const excludedUsers = excludedTenantIds.size;
+
       const now = nowIso();
       const count = (sql: string, ...args: unknown[]) => (hubDb.prepare(sql).get(...args) as { c: number }).c;
       const istanbulDate = (iso: string | null | undefined): string => {
@@ -482,20 +543,38 @@ export function registerRoutes(app: Express): void {
       }
       const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
 
-      const totalUsers = count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform'");
-      const activeLicenses = count(
-        `SELECT COUNT(*) AS c FROM tenants t WHERE t.id != 'platform' AND (
-           (t.temp_full_access_until IS NOT NULL AND t.temp_full_access_until > ?)
-           OR EXISTS (SELECT 1 FROM licenses l WHERE l.tenant_id = t.id AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?)
-         )`,
-        now, now, now,
-      );
-      const trialUsers = count(
-        `SELECT COUNT(DISTINCT l.tenant_id) AS c FROM licenses l JOIN tenants t ON t.id = l.tenant_id
-         WHERE t.id != 'platform' AND l.plan = 'trial' AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?`,
-        now, now,
-      );
-      const newUsers7d = count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform' AND created_at >= ?", sevenDaysAgo);
+      const totalUsers = count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform'") - excludedUsers;
+      const activeLicenses = excludeActive
+        ? (hubDb
+            .prepare(
+              `SELECT t.id FROM tenants t WHERE t.id != 'platform' AND (
+                 (t.temp_full_access_until IS NOT NULL AND t.temp_full_access_until > ?)
+                 OR EXISTS (SELECT 1 FROM licenses l WHERE l.tenant_id = t.id AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?)
+               )`,
+            )
+            .all(now, now, now) as Array<{ id: string }>).filter((r) => !excludedTenantIds.has(String(r.id))).length
+        : count(
+            `SELECT COUNT(*) AS c FROM tenants t WHERE t.id != 'platform' AND (
+               (t.temp_full_access_until IS NOT NULL AND t.temp_full_access_until > ?)
+               OR EXISTS (SELECT 1 FROM licenses l WHERE l.tenant_id = t.id AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?)
+             )`,
+            now, now, now,
+          );
+      const trialUsers = excludeActive
+        ? (hubDb
+            .prepare(
+              `SELECT DISTINCT l.tenant_id FROM licenses l JOIN tenants t ON t.id = l.tenant_id
+               WHERE t.id != 'platform' AND l.plan = 'trial' AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?`,
+            )
+            .all(now, now) as Array<{ tenant_id: string }>).filter((r) => !excludedTenantIds.has(String(r.tenant_id))).length
+        : count(
+            `SELECT COUNT(DISTINCT l.tenant_id) AS c FROM licenses l JOIN tenants t ON t.id = l.tenant_id
+             WHERE t.id != 'platform' AND l.plan = 'trial' AND l.status = 'active' AND l.start_date <= ? AND l.end_date >= ?`,
+            now, now,
+          );
+      const newUsers7d =
+        count("SELECT COUNT(*) AS c FROM tenants WHERE id != 'platform' AND created_at >= ?", sevenDaysAgo) -
+        excludedCreatedAt.filter((createdAt) => createdAt >= sevenDaysAgo).length;
 
       let pendingRequests = 0;
       let recentRequests = empty.recentRequests;
@@ -508,17 +587,24 @@ export function registerRoutes(app: Express): void {
                     (SELECT u.username FROM users u WHERE u.tenant_id = r.tenant_id ORDER BY u.created_at LIMIT 1) AS owner_username,
                     (SELECT u.email FROM users u WHERE u.tenant_id = r.tenant_id ORDER BY u.created_at LIMIT 1) AS owner_user_email
              FROM upgrade_requests r LEFT JOIN tenants t ON t.id = r.tenant_id
-             ORDER BY r.created_at DESC LIMIT 5`,
+             ORDER BY r.created_at DESC${excludeActive ? '' : ' LIMIT 5'}`,
           )
           .all() as Array<Record<string, any>>;
-        recentRequests = requestRows.map((r) => ({
-          id: r.id,
-          name: String(r.tenant_name || r.owner_username || ''),
-          email: String(r.owner_email || r.owner_user_email || ''),
-          type: String(r.request_type || r.requested_plan || ''),
-          date: String(r.created_at || ''),
-          detail: String(r.note || r.requested_plan || ''),
-        }));
+        recentRequests = requestRows
+          .filter((r) => {
+            if (!excludeActive) return true;
+            if (r.tenant_id && excludedTenantIds.has(String(r.tenant_id))) return false;
+            return !matchesExcludeEmail(r.owner_email || r.owner_user_email || '', excludeRules);
+          })
+          .slice(0, 5)
+          .map((r) => ({
+            id: r.id,
+            name: String(r.tenant_name || r.owner_username || ''),
+            email: String(r.owner_email || r.owner_user_email || ''),
+            type: String(r.request_type || r.requested_plan || ''),
+            date: String(r.created_at || ''),
+            detail: String(r.note || r.requested_plan || ''),
+          }));
       } catch {
         pendingRequests = 0;
         recentRequests = [];
@@ -529,17 +615,22 @@ export function registerRoutes(app: Express): void {
       try {
         unreadMessages = count("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'");
         const messageRows = hubDb
-          .prepare("SELECT id, name, email, subject, message, status, created_at FROM contact_messages ORDER BY created_at DESC LIMIT 5")
+          .prepare(
+            `SELECT id, name, email, subject, message, status, created_at FROM contact_messages ORDER BY created_at DESC${excludeActive ? '' : ' LIMIT 5'}`,
+          )
           .all() as Array<Record<string, any>>;
-        recentMessages = messageRows.map((m) => ({
-          id: m.id,
-          name: String(m.name || ''),
-          email: String(m.email || ''),
-          subject: String(m.subject || ''),
-          message: String(m.message || '').slice(0, 180),
-          read: m.status !== 'new',
-          date: String(m.created_at || ''),
-        }));
+        recentMessages = messageRows
+          .filter((m) => !excludeActive || !matchesExcludeEmail(m.email, excludeRules))
+          .slice(0, 5)
+          .map((m) => ({
+            id: m.id,
+            name: String(m.name || ''),
+            email: String(m.email || ''),
+            subject: String(m.subject || ''),
+            message: String(m.message || '').slice(0, 180),
+            read: m.status !== 'new',
+            date: String(m.created_at || ''),
+          }));
       } catch {
         unreadMessages = 0;
         recentMessages = [];
@@ -549,21 +640,29 @@ export function registerRoutes(app: Express): void {
         .prepare(
           `SELECT t.id, t.name, t.owner_email, t.created_at,
                   (SELECT u.email FROM users u WHERE u.tenant_id = t.id ORDER BY u.created_at LIMIT 1) AS owner_user_email
-           FROM tenants t WHERE t.id != 'platform' ORDER BY t.created_at DESC LIMIT 5`,
+           FROM tenants t WHERE t.id != 'platform' ORDER BY t.created_at DESC${excludeActive ? '' : ' LIMIT 5'}`,
         )
         .all() as Array<Record<string, any>>;
-      const recentUsers = userRows.map((u) => ({
-        name: String(u.name || ''),
-        email: String(u.owner_email || u.owner_user_email || ''),
-        status: licenseStatus(String(u.id)).state,
-        date: String(u.created_at || ''),
-      }));
+      const recentUsers = userRows
+        .filter((u) => {
+          if (!excludeActive) return true;
+          if (excludedTenantIds.has(String(u.id))) return false;
+          return !matchesExcludeEmail(u.owner_email || u.owner_user_email || '', excludeRules);
+        })
+        .slice(0, 5)
+        .map((u) => ({
+          name: String(u.name || ''),
+          email: String(u.owner_email || u.owner_user_email || ''),
+          status: licenseStatus(String(u.id)).state,
+          date: String(u.created_at || ''),
+        }));
 
       const trendCounts = new Map<string, number>();
       const createdRows = hubDb
-        .prepare("SELECT created_at FROM tenants WHERE id != 'platform' AND created_at >= ?")
-        .all(new Date(Date.now() - 8 * 86400000).toISOString()) as Array<{ created_at: string }>;
+        .prepare("SELECT id, created_at FROM tenants WHERE id != 'platform' AND created_at >= ?")
+        .all(new Date(Date.now() - 8 * 86400000).toISOString()) as Array<{ id: string; created_at: string }>;
       for (const row of createdRows) {
+        if (excludeActive && excludedTenantIds.has(String(row.id))) continue;
         const d = istanbulDate(row.created_at);
         trendCounts.set(d, (trendCounts.get(d) || 0) + 1);
       }
@@ -576,6 +675,7 @@ export function registerRoutes(app: Express): void {
         activeLicenses,
         trialUsers,
         newUsers7d,
+        excludedUsers,
         pendingRequests,
         unreadMessages,
         recentUsers,
