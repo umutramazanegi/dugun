@@ -472,6 +472,35 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: nowIso() }));
 
+  // Sunucudan sunucuya bakım modu ucu (x-hub-secret)
+  const hubMaintSecretOk = (req: Request): boolean => {
+    const expected = String(process.env.HUB_STATS_SECRET || '').trim();
+    const provided = Array.isArray(req.headers['x-hub-secret'])
+      ? req.headers['x-hub-secret'][0] || ''
+      : req.headers['x-hub-secret'] || '';
+    if (!expected || !provided) return false;
+    const a = crypto.createHash('sha256').update(provided).digest();
+    const b = crypto.createHash('sha256').update(expected).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  app.get('/api/hub/maintenance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!hubMaintSecretOk(req)) return res.status(401).json({ error: 'Unauthorized' });
+    const s = getSiteSettings();
+    res.json({ mode: s.maintenance_mode === '1', message: s.maintenance_message || '' });
+  });
+  app.post('/api/hub/maintenance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!hubMaintSecretOk(req)) return res.status(401).json({ error: 'Unauthorized' });
+    const body = req.body || {};
+    const mode = body.mode === true || body.mode === '1' || body.mode === 1;
+    const current = getSiteSettings();
+    const message = String(body.message ?? current.maintenance_message ?? '').slice(0, 500) || current.maintenance_message || '';
+    setSiteSetting('maintenance_mode', mode ? '1' : '0');
+    if (message) setSiteSetting('maintenance_message', message);
+    res.json({ ok: true, mode, message });
+  });
+
   // Sunucudan sunucuya salt-okunur istatistik ucu: oturum, origin/CSRF ve lisans kapısı yok;
   // yalnızca x-hub-secret başlığı ile korunur. Bakım modu /api altını zaten muaf tutar.
   app.get('/api/hub/stats', (req, res) => {
